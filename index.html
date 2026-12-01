@@ -235,15 +235,12 @@
     const cubes = [];
     const cubeCount = 38;
 
-    for (let i = 0; i < cubeCount; i++) {
-      const size = Math.random() * 2.2 + 0.8;
-      // Irritant asymmetrische dimensies (geen enkele kubus is 1:1:1)
+    function createWobblyCube(mat, size) {
       const sx = size * (1 + (Math.random() * 0.28 - 0.14));
       const sy = size * (1 + (Math.random() * 0.28 - 0.14));
       const sz = size * (1 + (Math.random() * 0.28 - 0.14));
       const geometry = new THREE.BoxGeometry(sx, sy, sz);
 
-      // Subtiele hoek-jitter: hoeken net geen 90°, ribben lopen net niet parallel
       const cornerOffsets = {};
       [-1, 1].forEach(cx => {
         [-1, 1].forEach(cy => {
@@ -262,15 +259,56 @@
         const vx = pos.getX(v);
         const vy = pos.getY(v);
         const vz = pos.getZ(v);
-        const cx = vx >= 0 ? 1 : -1;
-        const cy = vy >= 0 ? 1 : -1;
-        const cz = vz >= 0 ? 1 : -1;
-        const offset = cornerOffsets[`${cx},${cy},${cz}`];
+        const offset = cornerOffsets[`${vx >= 0 ? 1 : -1},${vy >= 0 ? 1 : -1},${vz >= 0 ? 1 : -1}`];
         pos.setXYZ(v, vx + offset.x, vy + offset.y, vz + offset.z);
       }
       geometry.computeVertexNormals();
+      return new THREE.Mesh(geometry, mat);
+    }
 
-      const mesh = new THREE.Mesh(geometry, whiteMaterial.clone());
+    function addPart(group, geo, mat, x = 0, y = 0, z = 0) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      group.add(m);
+    }
+
+    function createFloatingObject(mat, size) {
+      const pick = Math.random();
+      if (pick < 0.55) return createWobblyCube(mat, size);
+
+      const group = new THREE.Group();
+      const type = ['chair', 'lamp', 'table', 'can'][Math.floor(Math.random() * 4)];
+
+      if (type === 'chair') {
+        addPart(group, new THREE.BoxGeometry(1.1, 0.14, 1.1), mat, 0, 0, 0);
+        addPart(group, new THREE.BoxGeometry(1.1, 1.15, 0.14), mat, 0, 0.62, -0.48);
+        [[-0.44, -0.44], [0.44, -0.44], [-0.44, 0.44], [0.44, 0.44]].forEach(([lx, lz]) => {
+          addPart(group, new THREE.BoxGeometry(0.14, 0.85, 0.14), mat, lx, -0.48, lz);
+        });
+      } else if (type === 'table') {
+        addPart(group, new THREE.BoxGeometry(1.8, 0.15, 1.2), mat, 0, 0.35, 0);
+        [[-0.75, -0.45], [0.75, -0.45], [-0.75, 0.45], [0.75, 0.45]].forEach(([lx, lz]) => {
+          addPart(group, new THREE.BoxGeometry(0.14, 0.9, 0.14), mat, lx, -0.15, lz);
+        });
+      } else if (type === 'lamp') {
+        addPart(group, new THREE.CylinderGeometry(0.45, 0.55, 0.14, 8), mat, 0, -0.8, 0);
+        addPart(group, new THREE.CylinderGeometry(0.07, 0.07, 1.25, 6), mat, 0, -0.15, 0);
+        addPart(group, new THREE.CylinderGeometry(0.35, 0.65, 0.65, 8), mat, 0, 0.6, 0);
+      } else {
+        addPart(group, new THREE.CylinderGeometry(0.42, 0.42, 1.15, 10), mat, 0, 0, 0);
+        addPart(group, new THREE.CylinderGeometry(0.36, 0.42, 0.1, 10), mat, 0, 0.62, 0);
+        addPart(group, new THREE.CylinderGeometry(0.42, 0.36, 0.08, 10), mat, 0, -0.61, 0);
+        addPart(group, new THREE.BoxGeometry(0.14, 0.04, 0.24), mat, 0, 0.68, 0.1);
+      }
+
+      group.scale.setScalar(size * 0.72);
+      return group;
+    }
+
+    for (let i = 0; i < cubeCount; i++) {
+      const size = Math.random() * 2.2 + 0.8;
+      const mat = whiteMaterial.clone();
+      const mesh = createFloatingObject(mat, size);
       
       const x = (Math.random() - 0.5) * 50;
       const y = (Math.random() - 0.5) * 35;
@@ -282,6 +320,7 @@
 
       cubes.push({
         mesh: mesh,
+        material: mat,
         baseX: x,
         baseY: y,
         baseZ: z,
@@ -455,7 +494,7 @@
 
         if (c.pulse > 0) {
           c.pulse = Math.max(0, c.pulse - c.pulseSpeed);
-          c.mesh.material.color.setHex(0xffffff).lerp(c.pulseColor, Math.sin(c.pulse * Math.PI));
+          c.material.color.setHex(0xffffff).lerp(c.pulseColor, Math.sin(c.pulse * Math.PI));
         }
       });
 
