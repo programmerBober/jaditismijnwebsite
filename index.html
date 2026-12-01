@@ -274,10 +274,19 @@
 
     function createFloatingObject(mat, size) {
       const pick = Math.random();
-      if (pick < 0.55) return createWobblyCube(mat, size);
+      if (pick < 0.35) return createWobblyCube(mat, size);
+
+      const types = ['chair', 'lamp', 'table', 'can', 'pyramid', 'sphere', 'cylinder', 'torus', 'octahedron', 'cone'];
+      const type = types[Math.floor(Math.random() * types.length)];
+
+      if (type === 'pyramid') return new THREE.Mesh(new THREE.ConeGeometry(size * 0.68, size * 1.15, 4), mat);
+      if (type === 'sphere') return new THREE.Mesh(new THREE.IcosahedronGeometry(size * 0.65, 1), mat);
+      if (type === 'cylinder') return new THREE.Mesh(new THREE.CylinderGeometry(size * 0.45, size * 0.45, size * 1.15, 10), mat);
+      if (type === 'torus') return new THREE.Mesh(new THREE.TorusGeometry(size * 0.5, size * 0.2, 8, 14), mat);
+      if (type === 'octahedron') return new THREE.Mesh(new THREE.OctahedronGeometry(size * 0.7), mat);
+      if (type === 'cone') return new THREE.Mesh(new THREE.ConeGeometry(size * 0.55, size * 1.2, 8), mat);
 
       const group = new THREE.Group();
-      const type = ['chair', 'lamp', 'table', 'can'][Math.floor(Math.random() * 4)];
 
       if (type === 'chair') {
         addPart(group, new THREE.BoxGeometry(1.1, 0.14, 1.1), mat, 0, 0, 0);
