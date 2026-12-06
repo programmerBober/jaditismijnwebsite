@@ -267,7 +267,40 @@ export function createCubeArena3DGame() {
     P: ['111', '101', '111', '100', '100'],
     G: ['111', '100', '101', '101', '111'],
     D: ['110', '101', '101', '101', '110'],
+    H: ['101', '101', '111', '101', '101'],
   };
+
+  let visorHudGroup = null;
+  const visorCubes = [];
+
+  function clearVisorHud() {
+    if (!visorHudGroup) return;
+    for (const m of visorCubes) visorHudGroup.remove(m);
+    visorCubes.length = 0;
+  }
+
+  function addVisorString(str, startX, startY, startZ, step, mat) {
+    if (!visorHudGroup) return;
+    let cursorX = startX;
+    for (const ch of str) {
+      const glyph = FONT[ch];
+      if (!glyph) {
+        cursorX += step * 2.5;
+        continue;
+      }
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 3; c++) {
+          if (glyph[r][c] !== '1') continue;
+          const mesh = new THREE.Mesh(unitBox, mat);
+          mesh.scale.set(step * 0.72, step * 0.72, step * 0.9);
+          mesh.position.set(cursorX + c * step, startY + (4 - r) * step, startZ);
+          visorHudGroup.add(mesh);
+          visorCubes.push(mesh);
+        }
+      }
+      cursorX += step * 4.0;
+    }
+  }
 
   function clearHudCubes() {
     for (const c of hudCubes) group.remove(c.mesh);
@@ -304,8 +337,37 @@ export function createCubeArena3DGame() {
 
   let lastHudScore = -1;
   let lastHudWave = -1;
+  let lastVisorHp = -1;
+
+  function rebuildVisorHud(force = false) {
+    const roundedHp = Math.max(0, Math.round(hp));
+    if (!force && score === lastHudScore && wave === lastHudWave && roundedHp === lastVisorHp) return;
+    lastVisorHp = roundedHp;
+
+    clearVisorHud();
+    if (!visorHudGroup) return;
+
+    const hpPct = maxHp > 0 ? roundedHp / maxHp : 0;
+    const hpMat = hpPct > 0.55 ? padMat : hpPct > 0.28 ? sniperMat : swarmerMat;
+
+    // Top-Left 3D Visor: HP label + 10-segment 3D voxel bar + numeric HP
+    addVisorString(`HP ${roundedHp}`, -1.32, 0.72, -1.65, 0.032, hpMat);
+    const filled = Math.ceil(hpPct * 10);
+    for (let i = 0; i < 10; i++) {
+      const seg = new THREE.Mesh(unitBox, i < filled ? hpMat : floorMat);
+      seg.scale.set(0.055, 0.045, 0.035);
+      seg.position.set(-1.3 + i * 0.072, 0.62, -1.65);
+      visorHudGroup.add(seg);
+      visorCubes.push(seg);
+    }
+
+    // Top-Right 3D Visor: WAVE + SCORE
+    addVisorString(`W${String(wave).padStart(2, '0')}`, 0.72, 0.72, -1.65, 0.032, hudWaveMat);
+    addVisorString(`S${String(score).padStart(4, '0')}`, 0.56, 0.52, -1.65, 0.032, hudScoreMat);
+  }
 
   function rebuildSkyHud(force = false) {
+    rebuildVisorHud(force);
     if (!force && score === lastHudScore && wave === lastHudWave) return;
     lastHudScore = score;
     lastHudWave = wave;
@@ -360,8 +422,7 @@ export function createCubeArena3DGame() {
     } else if (upgradePhase !== 'none') {
       hudEl.textContent = `WAVE ${wave} CLEARED! — Choose 1 of 3 random upgrades (Click 3D block, card, or press 1 / 2 / 3)`;
     } else {
-      const lockHint = document.pointerLockElement ? 'Aim Locked' : 'Click to Lock Aim';
-      hudEl.textContent = `CUBE ARENA 3D • HP: ${Math.max(0, Math.round(hp))}/${maxHp} • Wave: ${wave} • Score: ${score} • ${lockHint}`;
+      hudEl.textContent = `CUBE ARENA 3D • WASD Move • Click Shoot • Space Jump • Shift Dash`;
     }
   }
 
@@ -448,6 +509,9 @@ export function createCubeArena3DGame() {
     }
     blasterGroup.add(crosshairGroup);
     group.add(blasterGroup);
+
+    visorHudGroup = new THREE.Group();
+    group.add(visorHudGroup);
   }
 
   // --- Morph ALL Arena + HUD blocks into a crisp, uniform 3D Upgrade Menu ---
@@ -469,6 +533,7 @@ export function createCubeArena3DGame() {
     savedCamPos.copy(cameraRef.position);
 
     if (blasterGroup) blasterGroup.visible = false;
+    if (visorHudGroup) visorHudGroup.visible = false;
     for (const pad of jumpPads) pad.mesh.visible = false;
 
     const targets = [];
@@ -1028,6 +1093,7 @@ export function createCubeArena3DGame() {
           cameraRef.updateProjectionMatrix();
           for (const pad of jumpPads) pad.mesh.visible = true;
           if (blasterGroup) blasterGroup.visible = true;
+          if (visorHudGroup) visorHudGroup.visible = true;
           rebuildSkyHud(true);
           updateHud();
         }
@@ -1054,6 +1120,7 @@ export function createCubeArena3DGame() {
 
       if (gameOver) {
         if (blasterGroup) blasterGroup.visible = false;
+        if (visorHudGroup) visorHudGroup.visible = false;
         for (const b of explodingBlocks) {
           b.vy -= 24 * dt;
           b.mesh.position.x += b.vx * dt;
@@ -1153,6 +1220,12 @@ export function createCubeArena3DGame() {
         blasterGroup.quaternion.copy(cameraRef.quaternion);
         blasterGroup.translateZ(recoil);
       }
+      if (visorHudGroup) {
+        visorHudGroup.visible = true;
+        visorHudGroup.position.copy(cameraRef.position);
+        visorHudGroup.quaternion.copy(cameraRef.quaternion);
+      }
+      rebuildVisorHud(false);
 
       // --- Wave Spawning ---
       if (waveSpawnQueue > 0) {
