@@ -1,5 +1,14 @@
 <!DOCTYPE html>
 <html lang="nl">
+<!--
+  DESIGN RULE — Constant 3D Block Flow:
+  All 3D elements are pure cubes/blocks with continuous transitions:
+  1. IDLE: 38 floating white cubes + hidden 3D Play button between the blocks.
+  2. SPLITTING -> MENU: Landing UI flies off-screen; all cubes split into 3D voxel blocks
+     forming both the "MENU" text and the 3x3 game grid (1-9).
+  3. LAUNCHING -> PLAYING: Menu blocks reshape directly into the game's 3D environment
+     (walls + tunnel markers) with zero hard cuts; crashing explodes all active blocks.
+-->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -46,6 +55,25 @@
       height: 100%;
       pointer-events: none;
     }
+    .ui-layer > * {
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+    }
+    .ui-layer.fly-out > * {
+      pointer-events: none !important;
+      opacity: 0;
+    }
+    .ui-layer.fly-out .synaptics-icon {
+      transform: translate(-180%, -180%) rotate(-25deg);
+    }
+    .ui-layer.fly-out .door-group {
+      transform: translate(180%, 180%) rotate(20deg);
+    }
+    .ui-layer.fly-out h1 {
+      transform: translateY(-110vh) !important;
+    }
+    .ui-layer.fly-out .tool-link {
+      transform: translateY(110vh);
+    }
     h1 {
       font-size: clamp(2.5rem, 8vw, 6rem);
       font-weight: 800;
@@ -62,8 +90,6 @@
       justify-content: center;
       user-select: none;
       word-break: break-word;
-      transform: none !important;
-      transition: none !important;
     }
     .tool-link {
       margin-top: 1.5rem;
@@ -78,7 +104,6 @@
       font-weight: 500;
       text-decoration: none;
       letter-spacing: -0.01em;
-      transition: all 0.2s ease;
       box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
     }
     .tool-link:hover {
@@ -95,22 +120,13 @@
       width: clamp(52px, 6vw, 76px);
       height: auto;
       pointer-events: auto;
-      cursor: pointer;
       user-select: none;
       image-rendering: pixelated;
       image-rendering: -moz-crisp-edges;
       image-rendering: crisp-edges;
       filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.7));
       opacity: 0.9;
-      transition: opacity 0.2s ease, transform 0.15s ease;
       z-index: 20;
-    }
-    .synaptics-icon:hover {
-      opacity: 1;
-      transform: scale(1.1);
-    }
-    .synaptics-icon:active {
-      transform: scale(0.9);
     }
     .door-group {
       position: absolute;
@@ -171,12 +187,49 @@
     #rickroll-close:hover {
       background: rgba(255, 255, 255, 0.25);
     }
+    .hud-bar {
+      position: fixed;
+      top: 1.25rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.55rem 1.1rem;
+      border-radius: 10px;
+      background: rgba(13, 17, 23, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(8px);
+      color: #ffffff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      pointer-events: auto;
+      white-space: nowrap;
+    }
+    .hud-bar.hidden {
+      display: none;
+    }
+    .hud-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      padding: 0.3rem 0.7rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .hud-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
   </style>
 </head>
 <body>
   <div id="canvas-container"></div>
 
-  <main class="ui-layer">
+  <main id="ui-layer" class="ui-layer">
     <img src="synaptics.png" alt="Synaptics" class="synaptics-icon">
     <div class="door-group">
       <img src="doorbell.png" alt="deurbel" class="doorbell-icon">
@@ -188,450 +241,21 @@
     </a>
   </main>
 
-  <div id="rickroll-overlay">
-    <video id="rickroll-video" src="rickroll.mp4" playsinline loop preload="none"></video>
-    <button id="rickroll-close" aria-label="Sluiten">×</button>
+  <div id="rickroll-overlay" aria-hidden="true">
+    <button id="rickroll-close" aria-label="Sluiten">&times;</button>
+    <video id="rickroll-video" src="rickroll.mp4" playsinline loop></video>
+  </div>
+
+  <div id="menu-hud" class="hud-bar hidden" style="top: auto; bottom: 1.25rem;">
+    <button id="back-home-btn" class="hud-btn">←</button>
+  </div>
+
+  <div id="game-hud" class="hud-bar hidden">
+    <span id="game-status">WALL FLYER 3D</span>
+    <button id="back-menu-btn" class="hud-btn">← Menu</button>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script>
-    // --- 3D Low-Res Low-Poly Scene Setup ---
-    const container = document.getElementById('canvas-container');
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0d1117, 0.025);
-
-    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.z = 25;
-
-    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
-    
-    // Low-resolution rendering factor (chunky pixelated PS1 look)
-    const pixelScale = 0.32;
-    function updateRendererSize() {
-      renderer.setSize(Math.floor(window.innerWidth * pixelScale), Math.floor(window.innerHeight * pixelScale), false);
-    }
-    updateRendererSize();
-    renderer.setPixelRatio(1);
-    container.appendChild(renderer.domElement);
-
-    // Strakke belichting voor witte facetten
-    const ambientLight = new THREE.AmbientLight(0x2d333b, 1.4);
-    scene.add(ambientLight);
-
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
-    keyLight.position.set(20, 25, 20);
-    scene.add(keyLight);
-
-    const fillLight = new THREE.DirectionalLight(0x768390, 1.2);
-    fillLight.position.set(-20, -15, -10);
-    scene.add(fillLight);
-
-    // Alle kubussen 100% wit met flat shading
-    const whiteMaterial = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      flatShading: true,
-      roughness: 0.25,
-      metalness: 0.05
-    });
-
-    const cubes = [];
-    const cubeCount = 38;
-
-    function createWobblyCube(mat, size) {
-      const sx = size * (1 + (Math.random() * 0.28 - 0.14));
-      const sy = size * (1 + (Math.random() * 0.28 - 0.14));
-      const sz = size * (1 + (Math.random() * 0.28 - 0.14));
-      const geometry = new THREE.BoxGeometry(sx, sy, sz);
-
-      const cornerOffsets = {};
-      [-1, 1].forEach(cx => {
-        [-1, 1].forEach(cy => {
-          [-1, 1].forEach(cz => {
-            cornerOffsets[`${cx},${cy},${cz}`] = {
-              x: (Math.random() - 0.5) * size * 0.16,
-              y: (Math.random() - 0.5) * size * 0.16,
-              z: (Math.random() - 0.5) * size * 0.16
-            };
-          });
-        });
-      });
-
-      const pos = geometry.attributes.position;
-      for (let v = 0; v < pos.count; v++) {
-        const vx = pos.getX(v);
-        const vy = pos.getY(v);
-        const vz = pos.getZ(v);
-        const offset = cornerOffsets[`${vx >= 0 ? 1 : -1},${vy >= 0 ? 1 : -1},${vz >= 0 ? 1 : -1}`];
-        pos.setXYZ(v, vx + offset.x, vy + offset.y, vz + offset.z);
-      }
-      geometry.computeVertexNormals();
-      return new THREE.Mesh(geometry, mat);
-    }
-
-    function addPart(group, geo, mat, x = 0, y = 0, z = 0) {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      group.add(m);
-    }
-
-    function createFloatingObject(mat, size) {
-      const pick = Math.random();
-      if (pick < 0.35) return createWobblyCube(mat, size);
-
-      const types = ['chair', 'lamp', 'table', 'can', 'pyramid', 'sphere', 'cylinder', 'torus', 'octahedron', 'cone'];
-      const type = types[Math.floor(Math.random() * types.length)];
-
-      if (type === 'pyramid') return new THREE.Mesh(new THREE.ConeGeometry(size * 0.68, size * 1.15, 4), mat);
-      if (type === 'sphere') return new THREE.Mesh(new THREE.IcosahedronGeometry(size * 0.65, 1), mat);
-      if (type === 'cylinder') return new THREE.Mesh(new THREE.CylinderGeometry(size * 0.45, size * 0.45, size * 1.15, 10), mat);
-      if (type === 'torus') return new THREE.Mesh(new THREE.TorusGeometry(size * 0.5, size * 0.2, 8, 14), mat);
-      if (type === 'octahedron') return new THREE.Mesh(new THREE.OctahedronGeometry(size * 0.7), mat);
-      if (type === 'cone') return new THREE.Mesh(new THREE.ConeGeometry(size * 0.55, size * 1.2, 8), mat);
-
-      const group = new THREE.Group();
-
-      if (type === 'chair') {
-        addPart(group, new THREE.BoxGeometry(1.1, 0.14, 1.1), mat, 0, 0, 0);
-        addPart(group, new THREE.BoxGeometry(1.1, 1.15, 0.14), mat, 0, 0.62, -0.48);
-        [[-0.44, -0.44], [0.44, -0.44], [-0.44, 0.44], [0.44, 0.44]].forEach(([lx, lz]) => {
-          addPart(group, new THREE.BoxGeometry(0.14, 0.85, 0.14), mat, lx, -0.48, lz);
-        });
-      } else if (type === 'table') {
-        addPart(group, new THREE.BoxGeometry(1.8, 0.15, 1.2), mat, 0, 0.35, 0);
-        [[-0.75, -0.45], [0.75, -0.45], [-0.75, 0.45], [0.75, 0.45]].forEach(([lx, lz]) => {
-          addPart(group, new THREE.BoxGeometry(0.14, 0.9, 0.14), mat, lx, -0.15, lz);
-        });
-      } else if (type === 'lamp') {
-        addPart(group, new THREE.CylinderGeometry(0.45, 0.55, 0.14, 8), mat, 0, -0.8, 0);
-        addPart(group, new THREE.CylinderGeometry(0.07, 0.07, 1.25, 6), mat, 0, -0.15, 0);
-        addPart(group, new THREE.CylinderGeometry(0.35, 0.65, 0.65, 8), mat, 0, 0.6, 0);
-      } else {
-        addPart(group, new THREE.CylinderGeometry(0.42, 0.42, 1.15, 10), mat, 0, 0, 0);
-        addPart(group, new THREE.CylinderGeometry(0.36, 0.42, 0.1, 10), mat, 0, 0.62, 0);
-        addPart(group, new THREE.CylinderGeometry(0.42, 0.36, 0.08, 10), mat, 0, -0.61, 0);
-        addPart(group, new THREE.BoxGeometry(0.14, 0.04, 0.24), mat, 0, 0.68, 0.1);
-      }
-
-      group.scale.setScalar(size * 0.72);
-      return group;
-    }
-
-    for (let i = 0; i < cubeCount; i++) {
-      const size = Math.random() * 2.2 + 0.8;
-      const mat = whiteMaterial.clone();
-      const mesh = createFloatingObject(mat, size);
-      
-      const x = (Math.random() - 0.5) * 50;
-      const y = (Math.random() - 0.5) * 35;
-      const z = (Math.random() - 0.5) * 35;
-      mesh.position.set(x, y, z);
-
-      mesh.rotation.x = Math.random() * Math.PI;
-      mesh.rotation.y = Math.random() * Math.PI;
-
-      cubes.push({
-        mesh: mesh,
-        material: mat,
-        baseX: x,
-        baseY: y,
-        baseZ: z,
-        baseRotX: (Math.random() - 0.5) * 0.015,
-        baseRotY: (Math.random() - 0.5) * 0.015,
-        baseRotZ: (Math.random() - 0.5) * 0.015,
-        rotSpeedX: 0,
-        rotSpeedY: 0,
-        floatSpeed: Math.random() * 0.0015 + 0.001,
-        floatOffset: Math.random() * Math.PI * 2,
-        floatDist: Math.random() * 2 + 1,
-        pulse: 0,
-        pulseSpeed: 0.015 + Math.random() * 0.015,
-        pulseColor: new THREE.Color(0xffffff)
-      });
-
-      scene.add(mesh);
-    }
-
-    // Muis parallax
-    let mouseX = 0;
-    let mouseY = 0;
-    let targetX = 0;
-    let targetY = 0;
-
-    window.addEventListener('mousemove', (e) => {
-      mouseX = (e.clientX - window.innerWidth / 2) * 0.0015;
-      mouseY = (e.clientY - window.innerHeight / 2) * 0.0015;
-    });
-
-    // Klik interactie
-    let spinMultiplier = 1;
-    function boostCubes(impulse = 0.08, pulse = true) {
-      spinMultiplier = Math.min(spinMultiplier * 1.35, 80);
-      cubes.forEach(c => {
-        c.rotSpeedX += (Math.random() - 0.5) * impulse;
-        c.rotSpeedY += (Math.random() - 0.5) * impulse;
-        if (pulse) {
-          c.pulseColor.setHSL(Math.random(), 0.65 + Math.random() * 0.35, 0.68 + Math.random() * 0.17);
-          c.pulse = 1;
-        }
-      });
-    }
-
-    window.addEventListener('click', () => {
-      boostCubes(0.08, true);
-    });
-
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      updateRendererSize();
-    });
-
-    // --- Houten Blokken Explosie Systeem ---
-    const woodPalette = [0x8B5A2B, 0xA0522D, 0xCD853F, 0x654321, 0x80471C, 0xD2691E, 0x5C4033, 0xB8860B, 0xDEB887];
-    const woodMaterials = woodPalette.map(c => new THREE.MeshStandardMaterial({
-      color: c,
-      flatShading: true,
-      roughness: 0.85,
-      metalness: 0.05
-    }));
-
-    // Pre-allocated geoms voor snelle spawns
-    const woodGeoms = [0.35, 0.5, 0.7, 0.9, 1.15].map(s => new THREE.BoxGeometry(s, s, s));
-    const debrisCubes = [];
-    let stutterFrames = 0;
-
-    function explodeWoodenBlocks() {
-      // Activeer stotter-engine voor de komende ~100 frames
-      stutterFrames = 110;
-
-      // Initiële klap-freeze (120ms)
-      const t0 = performance.now();
-      while (performance.now() - t0 < 120) {}
-
-      let spawnX = -12;
-      let spawnY = 8;
-      let spawnZ = 0;
-
-      if (synapticsBtn) {
-        const rect = synapticsBtn.getBoundingClientRect();
-        const centerX = rect.left + rect.width / 2;
-        const centerY = rect.top + rect.height / 2;
-
-        const ndcX = (centerX / window.innerWidth) * 2 - 1;
-        const ndcY = -(centerY / window.innerHeight) * 2 + 1;
-        const vec = new THREE.Vector3(ndcX, ndcY, 0.5);
-        vec.unproject(camera);
-        const dir = vec.sub(camera.position).normalize();
-        const dist = -camera.position.z / dir.z;
-        const worldPos = camera.position.clone().add(dir.multiplyScalar(dist));
-        spawnX = worldPos.x;
-        spawnY = worldPos.y;
-        spawnZ = worldPos.z;
-
-        synapticsBtn.style.display = 'none';
-      }
-
-      const count = 12000; // 12.000 persistente stuiterende blokken
-      for (let i = 0; i < count; i++) {
-        const geom = woodGeoms[i % woodGeoms.length];
-        const mat = woodMaterials[i % woodMaterials.length];
-        const mesh = new THREE.Mesh(geom, mat);
-
-        mesh.position.set(
-          spawnX + (Math.random() - 0.5) * 2.4,
-          spawnY + (Math.random() - 0.5) * 3.8,
-          spawnZ + (Math.random() - 0.5) * 2.5
-        );
-
-        mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
-
-        const speed = Math.random() * 32 + 6;
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(Math.random() * 2 - 1);
-
-        debrisCubes.push({
-          mesh: mesh,
-          vx: Math.sin(phi) * Math.cos(theta) * speed,
-          vy: Math.sin(phi) * Math.sin(theta) * speed + 5,
-          vz: Math.cos(phi) * speed,
-          rx: (Math.random() - 0.5) * 0.4,
-          ry: (Math.random() - 0.5) * 0.4,
-          rz: (Math.random() - 0.5) * 0.4,
-          decay: 0.0003 + Math.random() * 0.0002, // Blijft 15-20 seconden liggen!
-          life: 1.0
-        });
-
-        scene.add(mesh);
-      }
-
-      // Schokgolf naar de witte achtergrond-kubussen
-      cubes.forEach(c => {
-        c.rotSpeedX += (Math.random() - 0.5) * 0.5;
-        c.rotSpeedY += (Math.random() - 0.5) * 0.5;
-      });
-    }
-
-    const synapticsBtn = document.querySelector('.synaptics-icon');
-    if (synapticsBtn) {
-      synapticsBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        explodeWoodenBlocks();
-      });
-    }
-
-    // Animatie
-    const clock = new THREE.Clock();
-
-    function animate() {
-      requestAnimationFrame(animate);
-      const elapsedTime = clock.getElapsedTime();
-
-      targetX += (mouseX - targetX) * 0.05;
-      targetY += (mouseY - targetY) * 0.05;
-      camera.position.x = targetX * 15;
-      camera.position.y = -targetY * 15;
-      camera.lookAt(0, 0, 0);
-
-      // Kubussen zweven
-      cubes.forEach(c => {
-        c.mesh.rotation.x += c.baseRotX * spinMultiplier + c.rotSpeedX;
-        c.mesh.rotation.y += c.baseRotY * spinMultiplier + c.rotSpeedY;
-        c.mesh.rotation.z += c.baseRotZ * spinMultiplier;
-
-        c.rotSpeedX *= 0.96;
-        c.rotSpeedY *= 0.96;
-
-        c.mesh.position.y = c.baseY + Math.sin(elapsedTime * c.floatSpeed * 1000 + c.floatOffset) * c.floatDist;
-
-        if (c.pulse > 0) {
-          c.pulse = Math.max(0, c.pulse - c.pulseSpeed);
-          c.material.color.setHex(0xffffff).lerp(c.pulseColor, Math.sin(c.pulse * Math.PI));
-        }
-      });
-
-      // Update exploderende houten blokken met vloer-botsing & stapelen
-      const floorY = -13.5;
-      for (let i = debrisCubes.length - 1; i >= 0; i--) {
-        const d = debrisCubes[i];
-        d.mesh.position.x += d.vx * 0.016;
-        d.mesh.position.y += d.vy * 0.016;
-        d.mesh.position.z += d.vz * 0.016;
-        d.vy -= 0.55; // Zware zwaartekracht
-
-        d.mesh.rotation.x += d.rx;
-        d.mesh.rotation.y += d.ry;
-        d.mesh.rotation.z += d.rz;
-
-        // Vloer botsing: blokken stuiteren en stapelen op de bodem van het scherm
-        if (d.mesh.position.y < floorY) {
-          d.mesh.position.y = floorY + (Math.random() * 0.4);
-          d.vy = -d.vy * 0.38; // Stuiter terug omhoog
-          d.vx *= 0.88; // Wrijving
-          d.vz *= 0.88;
-          d.rx *= 0.85;
-          d.ry *= 0.85;
-          d.rz *= 0.85;
-        }
-
-        d.life -= d.decay;
-        if (d.life <= 0) {
-          scene.remove(d.mesh);
-          d.mesh.geometry.dispose();
-          debrisCubes.splice(i, 1);
-        }
-      }
-
-      // Echte stotter-engine: onregelmatige frame-hitches die de browser laten haperen
-      if (stutterFrames > 0) {
-        stutterFrames--;
-        if (Math.random() < 0.6) {
-          const hitchTime = Math.random() * 45 + 35; // 35ms tot 80ms hapering per frame
-          const tHitch = performance.now();
-          while (performance.now() - tHitch < hitchTime) {}
-        }
-      }
-
-      renderer.render(scene, camera);
-    }
-
-    animate();
-
-    // --- Titel Klikker: 20 Escalatie-Zinnen ---
-    (function initClicker() {
-      const titleEl = document.getElementById('title');
-      const introPhrases = [
-        "ja echt mijn website",
-        "waarom geloof je me niet",
-        "stop met klikken",
-        "ik lieg niet",
-        "oké misschien een beetje",
-        "waarom ben je nog steeds hier",
-        "ga je huiswerk maken",
-        "serieus ga weg",
-        "dit kost mij stroom",
-        "er komt echt niks meer",
-        "kap nou maar",
-        "je muisknop gaat stuk",
-        "waarom luister je niet",
-        "laatste waarschuwing",
-        "ik meen het",
-        "nou goed dan...",
-        "je wilde dit zelf",
-        "bereid je voor",
-        "3...",
-        "2...",
-        "1..."
-      ];
-
-      let clickCount = 0;
-      const rrOverlay = document.getElementById('rickroll-overlay');
-      const rrVideo = document.getElementById('rickroll-video');
-      const rrClose = document.getElementById('rickroll-close');
-
-      function playRickroll() {
-        rrOverlay.classList.add('active');
-        rrVideo.currentTime = 0;
-        rrVideo.muted = false;
-        rrVideo.play().catch(() => {
-          rrVideo.muted = true;
-          rrVideo.play();
-        });
-      }
-
-      function stopRickroll() {
-        rrVideo.pause();
-        rrOverlay.classList.remove('active');
-      }
-
-      rrClose.addEventListener('click', (e) => {
-        e.stopPropagation();
-        stopRickroll();
-      });
-
-      window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && rrOverlay.classList.contains('active')) {
-          stopRickroll();
-        }
-      });
-
-      titleEl.addEventListener('click', (e) => {
-        e.stopPropagation();
-        clickCount++;
-
-        if (clickCount < introPhrases.length) {
-          titleEl.textContent = introPhrases[clickCount];
-        } else {
-          clickCount = 0;
-          titleEl.textContent = introPhrases[0];
-          playRickroll();
-        }
-
-        // Extra spin aan de 3D-kubussen geven
-        if (typeof boostCubes === 'function') {
-          boostCubes(0.1, false);
-        }
-      });
-    })();
-  </script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

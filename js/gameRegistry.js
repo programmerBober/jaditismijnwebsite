@@ -1,0 +1,21 @@
+import { createWallFlyerGame } from './games/wallFlyer.js';
+
+// 9 modular slots for the 3x3 3D cube menu.
+// To add a new 3D game later, import it above and set `unlocked: true` + `createGame`.
+export const GAME_SLOTS = [
+  {
+    id: 'wall-flyer',
+    title: '01 • WALL FLYER 3D',
+    subtitle: 'High-FOV cube tunnel — Click to play!',
+    unlocked: true,
+    createGame: createWallFlyerGame,
+  },
+  { id: 'slot-2', title: '02 • COMING SOON', subtitle: 'Empty slot', unlocked: false, createGame: null },
+  { id: 'slot-3', title: '03 • COMING SOON', subtitle: 'Empty slot', unlocked: false, createGame: null },
+  { id: 'slot-4', title: '04 • COMING SOON', subtitle: 'Empty slot', unlocked: false, createGame: null },
+  { id: 'slot-5', title: '05 • COMING SOON', subtitle: 'Empty slot', unlocked: false, createGame: null },
+  { id: 'slot-6', title: '06 • COMING SOON', subtitle: 'Empty slot', unlocked: false, createGame: null },
+  { id: 'slot-7', title: '07 • COMING SOON', subtitle: 'Empty slot', unlocked: false, createGame: null },
+  { id: 'slot-8', title: '08 • COMING SOON', subtitle: 'Empty slot', unlocked: false, createGame: null },
+  { id: 'slot-9', title: '09 • COMING SOON', subtitle: 'Empty slot', unlocked: false, createGame: null },
+];
