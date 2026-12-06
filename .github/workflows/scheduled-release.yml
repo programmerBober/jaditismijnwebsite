@@ -2,7 +2,9 @@ name: Scheduled Release
 
 on:
   schedule:
-    - cron: '0 9 7 12 *' # 09:00 UTC = 10:00 CET on Dec 7
+    - cron: '0 9 7 12 *' # 09:00 UTC = 10:00 CET on Dec 7 (Tetris 3D)
+    - cron: '0 9 8 12 *' # 09:00 UTC = 10:00 CET on Dec 8 (Cube Arena)
+    - cron: '0 9 9 12 *' # 09:00 UTC = 10:00 CET on Dec 9 (Neon Racer 3D)
   workflow_dispatch:
 
 permissions:
@@ -17,10 +19,21 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Merge scheduled/tetris-3d into main
+      - name: Merge due scheduled game branch into main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin scheduled/tetris-3d
-          git merge --no-edit origin/scheduled/tetris-3d
-          git push origin main
+          TODAY=$(date -u +%m-%d)
+          case "$TODAY" in
+            12-07) BRANCH="scheduled/tetris-3d" ;;
+            12-08) BRANCH="scheduled/cube-arena" ;;
+            12-09) BRANCH="scheduled/neon-racer-3d" ;;
+            *) echo "No release scheduled for $TODAY"; exit 0 ;;
+          esac
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH"
+            git merge --no-edit "origin/$BRANCH"
+            git push origin main
+          else
+            echo "Branch $BRANCH not found on origin, skipping."
+          fi
