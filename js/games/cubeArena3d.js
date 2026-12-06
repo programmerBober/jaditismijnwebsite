@@ -1,4 +1,4 @@
-// Cube Arena 3D — Fast First-Person Voxel Shooter (Constant 3D Block Flow)
+// Cube Arena 3D — Fast First-Person Voxel Shooter with Wave Upgrades & Escalating Enemy Fire
 
 export function createCubeArena3DGame() {
   const ARENA_HALF = 22;
@@ -8,13 +8,14 @@ export function createCubeArena3DGame() {
   const REFORM_DURATION = 0.65;
 
   const group = new THREE.Group();
-  const staticBlocks = []; // { mesh, homePos, homeRot, minX, maxX, minZ, maxZ, topY }
+  const staticBlocks = [];
   const jumpPads = [];
   const enemies = [];
   const playerBolts = [];
   const enemyBolts = [];
   const shards = [];
   const hudCubes = [];
+  const upgradeCubes = [];
   const explodingBlocks = [];
   const keys = new Set();
 
@@ -23,14 +24,15 @@ export function createCubeArena3DGame() {
   let blasterGroup = null;
   let crosshairGroup = null;
 
-  // Player FPS state
+  // Player FPS state & Upgrades
   let px = 0;
   let py = EYE_HEIGHT;
-  let pz = 12;
+  let pz = 14;
   let vy = 0;
   let onGround = true;
   let yaw = 0;
   let pitch = 0;
+  let maxHp = 100;
   let hp = 100;
   let dashCooldown = 0;
   let dashTimer = 0;
@@ -40,6 +42,11 @@ export function createCubeArena3DGame() {
   let recoil = 0;
   let isFiring = false;
   let damageFlash = 0;
+
+  let fireLevel = 1;
+  let spreadLevel = 1;
+  let armorLevel = 1;
+  let choosingUpgrade = false;
 
   // Wave & Score state
   let score = 0;
@@ -53,10 +60,11 @@ export function createCubeArena3DGame() {
   // --- Geometries ---
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const boltGeom = new THREE.BoxGeometry(0.24, 0.24, 0.9);
-  const enemyBoltGeom = new THREE.BoxGeometry(0.36, 0.36, 0.36);
+  const enemyBoltGeom = new THREE.BoxGeometry(0.38, 0.38, 0.38);
   const shardGeom = new THREE.BoxGeometry(0.38, 0.38, 0.38);
   const hudCubeGeom = new THREE.BoxGeometry(0.42, 0.42, 0.72);
   const padGeom = new THREE.BoxGeometry(2.6, 0.22, 2.6);
+  const upgradeGeom = new THREE.BoxGeometry(1.4, 1.4, 1.4);
 
   // --- Materials ---
   const floorMat = new THREE.MeshStandardMaterial({
@@ -119,6 +127,12 @@ export function createCubeArena3DGame() {
   const shooterMat = new THREE.MeshStandardMaterial({
     color: 0xf9a8d4,
     emissive: 0xdb2777,
+    emissiveIntensity: 0.95,
+    flatShading: true,
+  });
+  const sniperMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xeab308,
     emissiveIntensity: 0.95,
     flatShading: true,
   });
@@ -216,9 +230,11 @@ export function createCubeArena3DGame() {
     if (!hudEl) return;
     if (gameOver) {
       hudEl.textContent = `DESTROYED! — Score: ${score} • Wave ${wave} • Space / Click to reform`;
+    } else if (choosingUpgrade) {
+      hudEl.textContent = `WAVE ${wave} CLEARED! Pick Upgrade (Touch/Shoot Cube or Press 1/2/3): [1] Rapid Fire Lv.${fireLevel}  [2] Spread Lv.${spreadLevel}  [3] Armor+Speed Lv.${armorLevel}`;
     } else {
-      const lockHint = document.pointerLockElement ? 'Mouse Aim' : 'Click to Lock Aim';
-      hudEl.textContent = `CUBE ARENA 3D • HP: ${Math.max(0, Math.round(hp))} • Wave: ${wave} • Score: ${score} • ${lockHint} • WASD + Space + Shift Dash`;
+      const lockHint = document.pointerLockElement ? 'Aim Locked' : 'Click to Lock Aim';
+      hudEl.textContent = `CUBE ARENA 3D • HP: ${Math.max(0, Math.round(hp))}/${maxHp} • Wave: ${wave} • Score: ${score} • Fire:${fireLevel} Spread:${spreadLevel} Armor:${armorLevel} • ${lockHint}`;
     }
   }
 
@@ -241,10 +257,8 @@ export function createCubeArena3DGame() {
   }
 
   function buildArena() {
-    // 4x4 tiled floor deck
     addStaticBlock(0, -0.5, 0, ARENA_HALF * 2 + 2, 1, ARENA_HALF * 2 + 2, floorMat, false);
 
-    // Perimeter cube walls (segmented into glowing blocks for explosion!)
     const segStep = 7.5;
     for (let p = -ARENA_HALF + 3.5; p <= ARENA_HALF - 3.5; p += segStep) {
       addStaticBlock(p, 2.2, -ARENA_HALF, 6.8, 4.4, 1.4, wallMat, false);
@@ -253,21 +267,18 @@ export function createCubeArena3DGame() {
       addStaticBlock(ARENA_HALF, 2.2, p, 1.4, 4.4, 6.8, wallMat, false);
     }
 
-    // Multi-level stepped 3D platforms + cover pillars
     addStaticBlock(0, 1.0, 0, 7.0, 2.0, 7.0, platformMat, true);
     addStaticBlock(-10, 0.8, -10, 5.5, 1.6, 5.5, platformMat, true);
     addStaticBlock(10, 0.8, -10, 5.5, 1.6, 5.5, platformMat, true);
     addStaticBlock(-10, 0.8, 10, 5.5, 1.6, 5.5, platformMat, true);
     addStaticBlock(10, 0.8, 10, 5.5, 1.6, 5.5, platformMat, true);
 
-    // Tall corner cover pillars
     for (const cx of [-7.5, 7.5]) {
       for (const cz of [-7.5, 7.5]) {
         addStaticBlock(cx, 3.0, cz, 2.0, 6.0, 2.0, wallMat, true);
       }
     }
 
-    // 4 glowing electric-lime Jump Pads
     for (const [jx, jz] of [
       [-15.5, -15.5],
       [15.5, -15.5],
@@ -294,7 +305,6 @@ export function createCubeArena3DGame() {
     barrel.position.set(0.32, -0.22, -0.95);
     blasterGroup.add(barrel);
 
-    // Tiny 3D voxel crosshair right in front of the camera
     crosshairGroup = new THREE.Group();
     for (const [cx, cy] of [
       [0.018, 0],
@@ -308,8 +318,53 @@ export function createCubeArena3DGame() {
       crosshairGroup.add(dot);
     }
     blasterGroup.add(crosshairGroup);
-
     group.add(blasterGroup);
+  }
+
+  function clearUpgrades() {
+    for (const u of upgradeCubes) group.remove(u.mesh);
+    upgradeCubes.length = 0;
+  }
+
+  function spawnUpgradeChoices() {
+    clearUpgrades();
+    choosingUpgrade = true;
+    const defs = [
+      { kind: 'fire', x: -4.2, mat: playerBoltMat },
+      { kind: 'spread', x: 0, mat: shooterMat },
+      { kind: 'armor', x: 4.2, mat: padMat },
+    ];
+    for (const d of defs) {
+      const mesh = new THREE.Mesh(upgradeGeom, d.mat);
+      mesh.position.set(d.x, 3.2, 0);
+      group.add(mesh);
+      upgradeCubes.push({ mesh, kind: d.kind, baseY: 3.2 });
+    }
+    updateHud();
+  }
+
+  function applyUpgrade(kind) {
+    if (!choosingUpgrade) return;
+    if (kind === 'fire') fireLevel += 1;
+    else if (kind === 'spread') spreadLevel += 1;
+    else if (kind === 'armor') {
+      armorLevel += 1;
+      maxHp += 25;
+      hp = Math.min(maxHp, hp + 50);
+    }
+
+    for (const u of upgradeCubes) {
+      spawnShards(u.mesh.position.x, u.mesh.position.y, u.mesh.position.z, u.mesh.material, 6);
+    }
+    clearUpgrades();
+    choosingUpgrade = false;
+
+    wave += 1;
+    hp = Math.min(maxHp, hp + 15);
+    waveSpawnQueue = 5 + wave * 3;
+    spawnTimer = 0.55;
+    rebuildSkyHud(true);
+    updateHud();
   }
 
   function spawnEnemy(typeOverride = null, posOverride = null) {
@@ -317,7 +372,8 @@ export function createCubeArena3DGame() {
     if (!type) {
       const r = Math.random();
       if (wave >= 3 && r < 0.22) type = 'splitter';
-      else if (wave >= 2 && r < 0.55) type = 'shooter';
+      else if (wave >= 2 && r < 0.45) type = 'sniper';
+      else if (r < 0.72 || wave >= 2) type = Math.random() < 0.55 ? 'shooter' : 'swarmer';
       else type = 'swarmer';
     }
 
@@ -340,24 +396,34 @@ export function createCubeArena3DGame() {
         x = ARENA_HALF - 2.5;
         z = offset;
       }
-      y = type === 'shooter' ? 3.8 + Math.random() * 2.2 : type === 'splitter' ? 1.4 : 0.9;
+      y = type === 'shooter' || type === 'sniper' ? 3.8 + Math.random() * 2.4 : type === 'splitter' ? 1.45 : 0.95;
     }
 
-    const size = type === 'splitter' ? 2.4 : type === 'shooter' ? 1.5 : 1.3;
+    const size = type === 'splitter' ? 2.4 : type === 'sniper' ? 1.45 : type === 'shooter' ? 1.55 : 1.3;
     const mat =
-      type === 'splitter' ? splitterMat : type === 'shooter' ? shooterMat : swarmerMat;
+      type === 'splitter'
+        ? splitterMat
+        : type === 'sniper'
+        ? sniperMat
+        : type === 'shooter'
+        ? shooterMat
+        : swarmerMat;
     const mesh = new THREE.Mesh(unitBox, mat);
     mesh.scale.set(size, size, size);
     mesh.position.set(x, y, z);
     group.add(mesh);
 
+    const hpScale = 1 + Math.floor((wave - 1) / 2);
     enemies.push({
       mesh,
       type,
       size,
-      hp: type === 'splitter' ? 5 : type === 'shooter' ? 2 : 1,
-      speed: type === 'swarmer' ? 7.5 + wave * 0.45 : type === 'shooter' ? 4.5 : 4.2,
-      fireTimer: 1.0 + Math.random() * 1.4,
+      hp: (type === 'splitter' ? 5 : type === 'sniper' ? 3 : type === 'shooter' ? 2 : 1) + (hpScale - 1),
+      speed:
+        (type === 'swarmer' ? 7.8 : type === 'sniper' ? 6.2 : 4.8) + Math.min(5.5, wave * 0.55),
+      fireTimer: 0.7 + Math.random() * 1.2,
+      strafeDir: Math.random() < 0.5 ? -1 : 1,
+      strafeTimer: 1.0 + Math.random() * 1.0,
       bobOffset: Math.random() * Math.PI * 2,
     });
   }
@@ -379,28 +445,53 @@ export function createCubeArena3DGame() {
 
   function firePlayerBolt() {
     if (!cameraRef || fireCooldown > 0) return;
-    fireCooldown = 0.13;
+    fireCooldown = Math.max(0.055, 0.14 - (fireLevel - 1) * 0.018);
     recoil = 0.08;
 
-    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cameraRef.quaternion).normalize();
-    const bolt = new THREE.Mesh(boltGeom, playerBoltMat);
-    bolt.position.copy(cameraRef.position).addScaledVector(dir, 0.9);
-    bolt.quaternion.copy(cameraRef.quaternion);
-    group.add(bolt);
+    const boltSpeed = 68 + (fireLevel - 1) * 12;
+    const count = spreadLevel === 1 ? 1 : spreadLevel === 2 ? 3 : 5;
+    const stepAngle = 0.055;
 
-    playerBolts.push({
-      mesh: bolt,
-      vx: dir.x * 68,
-      vy: dir.y * 68,
-      vz: dir.z * 68,
-      life: 1.3,
+    for (let i = 0; i < count; i++) {
+      const offsetIdx = i - (count - 1) / 2;
+      const spreadQuat = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        offsetIdx * stepAngle
+      );
+      const q = cameraRef.quaternion.clone().multiply(spreadQuat);
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q).normalize();
+
+      const bolt = new THREE.Mesh(boltGeom, playerBoltMat);
+      bolt.position.copy(cameraRef.position).addScaledVector(dir, 0.9);
+      bolt.quaternion.copy(q);
+      group.add(bolt);
+
+      playerBolts.push({
+        mesh: bolt,
+        vx: dir.x * boltSpeed,
+        vy: dir.y * boltSpeed,
+        vz: dir.z * boltSpeed,
+        life: 1.35,
+      });
+    }
+  }
+
+  function fireEnemyBolt(fromPos, dirVec, speed, mat = enemyBoltMat) {
+    const eb = new THREE.Mesh(enemyBoltGeom, mat);
+    eb.position.copy(fromPos);
+    group.add(eb);
+    enemyBolts.push({
+      mesh: eb,
+      vx: dirVec.x * speed,
+      vy: dirVec.y * speed,
+      vz: dirVec.z * speed,
+      life: 2.8,
     });
   }
 
   function triggerGameOverExplosion() {
-    if (document.pointerLockElement) {
-      document.exitPointerLock();
-    }
+    if (document.pointerLockElement) document.exitPointerLock();
+    clearUpgrades();
     explodingBlocks.length = 0;
 
     const pushBurst = (mesh, ephemeral, homePos = null, homeRot = null) => {
@@ -455,6 +546,7 @@ export function createCubeArena3DGame() {
   }
 
   function clearDynamic() {
+    clearUpgrades();
     for (const e of enemies) group.remove(e.mesh);
     enemies.length = 0;
     for (const b of playerBolts) group.remove(b.mesh);
@@ -479,7 +571,12 @@ export function createCubeArena3DGame() {
     onGround = true;
     yaw = 0;
     pitch = 0;
+    maxHp = 100;
     hp = 100;
+    fireLevel = 1;
+    spreadLevel = 1;
+    armorLevel = 1;
+    choosingUpgrade = false;
     dashCooldown = 0;
     dashTimer = 0;
     fireCooldown = 0;
@@ -511,14 +608,20 @@ export function createCubeArena3DGame() {
       startReform();
       return;
     }
+    if (choosingUpgrade) {
+      if (e.code === 'Digit1') { applyUpgrade('fire'); return; }
+      if (e.code === 'Digit2') { applyUpgrade('spread'); return; }
+      if (e.code === 'Digit3') { applyUpgrade('armor'); return; }
+    }
     if (e.code === 'Space' && onGround && !gameOver && !isReforming) {
       e.preventDefault();
       onGround = false;
       vy = 14.5;
     }
+    const cdLimit = Math.max(0.4, 0.85 - (armorLevel - 1) * 0.12);
     if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && dashCooldown <= 0 && !gameOver) {
       dashTimer = 0.16;
-      dashCooldown = 0.85;
+      dashCooldown = cdLimit;
       const forwardX = -Math.sin(yaw);
       const forwardZ = -Math.cos(yaw);
       const rightX = Math.cos(yaw);
@@ -621,7 +724,6 @@ export function createCubeArena3DGame() {
         return;
       }
 
-      // --- Timers ---
       if (dashCooldown > 0) dashCooldown -= dt;
       if (fireCooldown > 0) fireCooldown -= dt;
       if (damageFlash > 0) damageFlash -= dt;
@@ -640,6 +742,7 @@ export function createCubeArena3DGame() {
       if (keys.has('KeyD') || keys.has('ArrowRight')) { moveX += rightX; moveZ += rightZ; }
       if (keys.has('KeyA') || keys.has('ArrowLeft')) { moveX -= rightX; moveZ -= rightZ; }
 
+      const moveSpeed = 13.5 + (armorLevel - 1) * 1.8;
       if (dashTimer > 0) {
         dashTimer -= dt;
         px += dashDirX * 36 * dt;
@@ -647,17 +750,15 @@ export function createCubeArena3DGame() {
       } else {
         const len = Math.hypot(moveX, moveZ);
         if (len > 0.01) {
-          px += (moveX / len) * 13.5 * dt;
-          pz += (moveZ / len) * 13.5 * dt;
+          px += (moveX / len) * moveSpeed * dt;
+          pz += (moveZ / len) * moveSpeed * dt;
         }
       }
 
-      // Clamp to perimeter walls
       const limit = ARENA_HALF - 1.3;
       px = Math.max(-limit, Math.min(limit, px));
       pz = Math.max(-limit, Math.min(limit, pz));
 
-      // Ground & Platform height check
       let groundY = 0;
       for (const s of staticBlocks) {
         if (!s.solid) continue;
@@ -665,7 +766,6 @@ export function createCubeArena3DGame() {
           if (py - EYE_HEIGHT >= s.topY - 0.75) {
             groundY = Math.max(groundY, s.topY);
           } else {
-            // Simple horizontal push-out from solid pillars/platforms
             const dxLeft = Math.abs(px - (s.minX - 0.45));
             const dxRight = Math.abs(px - (s.maxX + 0.45));
             const dzTop = Math.abs(pz - (s.minZ - 0.45));
@@ -679,7 +779,6 @@ export function createCubeArena3DGame() {
         }
       }
 
-      // Jump pads
       for (const pad of jumpPads) {
         if (Math.hypot(px - pad.x, pz - pad.z) < 1.8 && py <= EYE_HEIGHT + 0.6) {
           onGround = false;
@@ -687,7 +786,6 @@ export function createCubeArena3DGame() {
         }
       }
 
-      // Vertical physics
       if (!onGround || py > groundY + EYE_HEIGHT) {
         vy -= 36 * dt;
         py += vy * dt;
@@ -700,7 +798,6 @@ export function createCubeArena3DGame() {
         py = groundY + EYE_HEIGHT;
       }
 
-      // Camera & Blaster sync
       const targetFov = dashTimer > 0 ? DASH_FOV : BASE_FOV;
       if (Math.abs(cameraRef.fov - targetFov) > 0.1) {
         cameraRef.fov += (targetFov - cameraRef.fov) * Math.min(1, dt * 12);
@@ -716,20 +813,32 @@ export function createCubeArena3DGame() {
         blasterGroup.translateZ(recoil);
       }
 
-      // --- Wave Spawning ---
-      if (waveSpawnQueue > 0) {
-        spawnTimer -= dt;
-        if (spawnTimer <= 0) {
-          spawnEnemy();
-          waveSpawnQueue -= 1;
-          spawnTimer = Math.max(0.25, 0.85 - wave * 0.05);
+      // --- Upgrade Pedestals Animation & Touch Pickup ---
+      if (choosingUpgrade) {
+        const now = performance.now() * 0.003;
+        for (const u of upgradeCubes) {
+          u.mesh.rotation.y += dt * 2.2;
+          u.mesh.rotation.x += dt * 1.1;
+          u.mesh.position.y = u.baseY + Math.sin(now) * 0.35;
+          if (Math.hypot(px - u.mesh.position.x, py - 0.6 - u.mesh.position.y, pz - u.mesh.position.z) < 2.2) {
+            applyUpgrade(u.kind);
+            break;
+          }
         }
-      } else if (enemies.length === 0) {
-        wave += 1;
-        hp = Math.min(100, hp + 20);
-        waveSpawnQueue = 5 + wave * 2;
-        spawnTimer = 0.6;
-        rebuildSkyHud(true);
+      }
+
+      // --- Wave Spawning ---
+      if (!choosingUpgrade) {
+        if (waveSpawnQueue > 0) {
+          spawnTimer -= dt;
+          if (spawnTimer <= 0) {
+            spawnEnemy();
+            waveSpawnQueue -= 1;
+            spawnTimer = Math.max(0.22, 0.8 - wave * 0.05);
+          }
+        } else if (enemies.length === 0) {
+          spawnUpgradeChoices();
+        }
       }
 
       // --- Player Bolts ---
@@ -741,28 +850,41 @@ export function createCubeArena3DGame() {
         b.mesh.position.z += b.vz * dt;
 
         let hit = false;
-        for (let j = enemies.length - 1; j >= 0; j--) {
-          const e = enemies[j];
-          const dist = b.mesh.position.distanceTo(e.mesh.position);
-          if (dist < e.size * 0.85 + 0.35) {
-            e.hp -= 1;
-            hit = true;
-            spawnShards(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z, e.mesh.material, 4);
-            if (e.hp <= 0) {
-              const ex = e.mesh.position.x;
-              const ey = e.mesh.position.y;
-              const ez = e.mesh.position.z;
-              spawnShards(ex, ey, ez, e.mesh.material, 10);
-              group.remove(e.mesh);
-              enemies.splice(j, 1);
-              score += e.type === 'splitter' ? 50 : e.type === 'shooter' ? 30 : 15;
-              if (e.type === 'splitter') {
-                spawnEnemy('swarmer', { x: ex - 1.2, y: 0.9, z: ez });
-                spawnEnemy('swarmer', { x: ex + 1.2, y: 0.9, z: ez });
-              }
-              rebuildSkyHud(false);
+
+        // Allow shooting an upgrade cube to select it!
+        if (choosingUpgrade) {
+          for (const u of upgradeCubes) {
+            if (b.mesh.position.distanceTo(u.mesh.position) < 1.35) {
+              applyUpgrade(u.kind);
+              hit = true;
+              break;
             }
-            break;
+          }
+        }
+
+        if (!hit) {
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            const e = enemies[j];
+            if (b.mesh.position.distanceTo(e.mesh.position) < e.size * 0.85 + 0.35) {
+              e.hp -= 1;
+              hit = true;
+              spawnShards(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z, e.mesh.material, 4);
+              if (e.hp <= 0) {
+                const ex = e.mesh.position.x;
+                const ey = e.mesh.position.y;
+                const ez = e.mesh.position.z;
+                spawnShards(ex, ey, ez, e.mesh.material, 10);
+                group.remove(e.mesh);
+                enemies.splice(j, 1);
+                score += e.type === 'splitter' ? 60 : e.type === 'sniper' ? 45 : e.type === 'shooter' ? 30 : 15;
+                if (e.type === 'splitter') {
+                  spawnEnemy('swarmer', { x: ex - 1.2, y: 0.9, z: ez });
+                  spawnEnemy('swarmer', { x: ex + 1.2, y: 0.9, z: ez });
+                }
+                rebuildSkyHud(false);
+              }
+              break;
+            }
           }
         }
 
@@ -778,39 +900,67 @@ export function createCubeArena3DGame() {
         }
       }
 
-      // --- Enemies ---
+      // --- Escalating Enemies (Strafe/Dodge + Shoot Back) ---
       for (let i = enemies.length - 1; i >= 0; i--) {
         const e = enemies[i];
         const dx = px - e.mesh.position.x;
         const dz = pz - e.mesh.position.z;
         const dist = Math.hypot(dx, dz) || 1;
-        e.mesh.position.x += (dx / dist) * e.speed * dt;
-        e.mesh.position.z += (dz / dist) * e.speed * dt;
-        e.mesh.rotation.y += dt * 2.2;
-        if (e.type === 'shooter') {
-          e.mesh.position.y = 3.8 + Math.sin(performance.now() * 0.004 + e.bobOffset) * 0.8;
+        const nx = dx / dist;
+        const nz = dz / dist;
+
+        // Sideways strafe/dodge grows stronger on higher waves & snipers/shooters!
+        e.strafeTimer -= dt;
+        if (e.strafeTimer <= 0) {
+          e.strafeDir *= -1;
+          e.strafeTimer = 0.65 + Math.random() * 0.9;
+        }
+        const strafeWeight =
+          e.type === 'sniper' ? 0.95 : e.type === 'shooter' ? 0.72 : Math.min(0.55, (wave - 1) * 0.12);
+        const sx = -nz * e.strafeDir * strafeWeight;
+        const sz = nx * e.strafeDir * strafeWeight;
+
+        const approachWeight = e.type === 'sniper' && dist < 12 ? -0.3 : 1.0;
+        e.mesh.position.x += (nx * approachWeight + sx) * e.speed * dt;
+        e.mesh.position.z += (nz * approachWeight + sz) * e.speed * dt;
+        e.mesh.position.x = Math.max(-limit, Math.min(limit, e.mesh.position.x));
+        e.mesh.position.z = Math.max(-limit, Math.min(limit, e.mesh.position.z));
+        e.mesh.rotation.y += dt * (2.2 + wave * 0.25);
+
+        // Shooting back
+        if (e.type === 'shooter' || e.type === 'sniper') {
+          e.mesh.position.y = 3.8 + Math.sin(performance.now() * 0.004 + e.bobOffset) * 0.95;
           e.fireTimer -= dt;
           if (e.fireTimer <= 0) {
-            e.fireTimer = Math.max(1.0, 2.2 - wave * 0.1);
-            const dir = new THREE.Vector3(
+            e.fireTimer = Math.max(0.65, (e.type === 'sniper' ? 1.55 : 1.9) - wave * 0.12);
+            const aimDir = new THREE.Vector3(
               px - e.mesh.position.x,
-              py - 0.3 - e.mesh.position.y,
+              py - 0.25 - e.mesh.position.y,
               pz - e.mesh.position.z
             ).normalize();
-            const eb = new THREE.Mesh(enemyBoltGeom, enemyBoltMat);
-            eb.position.copy(e.mesh.position);
-            group.add(eb);
-            enemyBolts.push({
-              mesh: eb,
-              vx: dir.x * 22,
-              vy: dir.y * 22,
-              vz: dir.z * 22,
-              life: 2.5,
-            });
+            const projSpeed = 23 + wave * 2.4;
+
+            if (wave >= 3 && e.type === 'shooter') {
+              // 3-bolt spread on Wave 3+
+              for (const ang of [-0.12, 0, 0.12]) {
+                const d = aimDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
+                fireEnemyBolt(e.mesh.position, d, projSpeed);
+              }
+            } else {
+              fireEnemyBolt(e.mesh.position, aimDir, projSpeed + (e.type === 'sniper' ? 8 : 0));
+            }
+          }
+        } else if (e.type === 'splitter' && wave >= 3) {
+          e.fireTimer -= dt;
+          if (e.fireTimer <= 0) {
+            e.fireTimer = Math.max(1.2, 2.4 - wave * 0.1);
+            // 4-way radial burst
+            for (const ang of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+              fireEnemyBolt(e.mesh.position, new THREE.Vector3(Math.cos(ang), 0.06, Math.sin(ang)), 18 + wave * 1.5);
+            }
           }
         }
 
-        // Melee contact damage
         if (
           Math.hypot(px - e.mesh.position.x, py - 0.8 - e.mesh.position.y, pz - e.mesh.position.z) <
           e.size * 0.7 + 0.85
@@ -838,7 +988,7 @@ export function createCubeArena3DGame() {
         eb.mesh.rotation.y += dt * 6;
 
         if (Math.hypot(eb.mesh.position.x - px, eb.mesh.position.y - (py - 0.3), eb.mesh.position.z - pz) < 1.05) {
-          hp -= 16;
+          hp -= 15 + Math.min(10, wave);
           damageFlash = 0.25;
           group.remove(eb.mesh);
           enemyBolts.splice(i, 1);
@@ -878,9 +1028,7 @@ export function createCubeArena3DGame() {
     },
 
     dispose(scene) {
-      if (document.pointerLockElement) {
-        document.exitPointerLock();
-      }
+      if (document.pointerLockElement) document.exitPointerLock();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('pointermove', onPointerMove);
@@ -902,6 +1050,7 @@ export function createCubeArena3DGame() {
       shardGeom.dispose();
       hudCubeGeom.dispose();
       padGeom.dispose();
+      upgradeGeom.dispose();
 
       floorMat.dispose();
       wallMat.dispose();
@@ -913,6 +1062,7 @@ export function createCubeArena3DGame() {
       enemyBoltMat.dispose();
       swarmerMat.dispose();
       shooterMat.dispose();
+      sniperMat.dispose();
       splitterMat.dispose();
       hudScoreMat.dispose();
       hudWaveMat.dispose();
