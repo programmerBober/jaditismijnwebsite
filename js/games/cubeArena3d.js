@@ -345,25 +345,37 @@ export function createCubeArena3DGame() {
     lastVisorHp = roundedHp;
 
     clearVisorHud();
-    if (!visorHudGroup) return;
+    if (!visorHudGroup || !cameraRef) return;
+
+    const visorZ = -2.2;
+    const halfH = Math.abs(visorZ) * Math.tan(((BASE_FOV / 2) * Math.PI) / 180);
+    const halfW = halfH * (cameraRef.aspect || 1.77);
+    const step = 0.044;
 
     const hpPct = maxHp > 0 ? roundedHp / maxHp : 0;
     const hpMat = hpPct > 0.55 ? padMat : hpPct > 0.28 ? sniperMat : swarmerMat;
 
-    // Top-Left 3D Visor: HP label + 10-segment 3D voxel bar + numeric HP
-    addVisorString(`HP ${roundedHp}`, -1.32, 0.72, -1.65, 0.032, hpMat);
+    // Bottom-Left 3D Visor: HP label + 10-segment 3D voxel bar
+    const leftX = -halfW * 0.86;
+    const botY = -halfH * 0.66;
+    addVisorString(`HP ${roundedHp}`, leftX, botY, visorZ, step, hpMat);
     const filled = Math.ceil(hpPct * 10);
     for (let i = 0; i < 10; i++) {
       const seg = new THREE.Mesh(unitBox, i < filled ? hpMat : floorMat);
-      seg.scale.set(0.055, 0.045, 0.035);
-      seg.position.set(-1.3 + i * 0.072, 0.62, -1.65);
+      seg.scale.set(0.11, 0.09, 0.06);
+      seg.position.set(leftX + 0.06 + i * 0.145, botY - 0.16, visorZ);
       visorHudGroup.add(seg);
       visorCubes.push(seg);
     }
 
-    // Top-Right 3D Visor: WAVE + SCORE
-    addVisorString(`W${String(wave).padStart(2, '0')}`, 0.72, 0.72, -1.65, 0.032, hudWaveMat);
-    addVisorString(`S${String(score).padStart(4, '0')}`, 0.56, 0.52, -1.65, 0.032, hudScoreMat);
+    // Top-Left 3D Visor: WAVE (safely below top pill bar)
+    const topY = halfH * 0.64;
+    addVisorString(`W${String(wave).padStart(2, '0')}`, leftX, topY, visorZ, step, hudWaveMat);
+
+    // Top-Right 3D Visor: SCORE (right-aligned)
+    const scoreText = `S${String(score).padStart(4, '0')}`;
+    const scoreW = scoreText.length * 4.0 * step;
+    addVisorString(scoreText, halfW * 0.86 - scoreW, topY, visorZ, step, hudScoreMat);
   }
 
   function rebuildSkyHud(force = false) {
@@ -991,6 +1003,10 @@ export function createCubeArena3DGame() {
     isFiring = false;
   }
 
+  function onResize() {
+    rebuildVisorHud(true);
+  }
+
   return {
     init(scene, camera, hud) {
       cameraRef = camera;
@@ -1005,6 +1021,7 @@ export function createCubeArena3DGame() {
       window.addEventListener('pointermove', onPointerMove);
       window.addEventListener('pointerdown', onPointerDown);
       window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('resize', onResize);
     },
 
     update(dt) {
@@ -1440,6 +1457,7 @@ export function createCubeArena3DGame() {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('resize', onResize);
       keys.clear();
 
       if (cameraRef) {
