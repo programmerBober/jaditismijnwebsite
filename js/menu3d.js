@@ -146,18 +146,46 @@ export function createMenu3D(scene, sourceCubes) {
       });
     },
 
-    startLaunchTransition() {
+    startLaunchTransition(gameId = 'wall-flyer') {
       launchProgress = 0;
       hoveredSlot = -1;
       menuGroup.visible = true;
 
+      const wallTargets = [];
+
+      if (gameId === 'tetris-3d') {
+        // Reshape menu blocks into the 10x18 Tetris 3D border frame
+        const COLS = 10;
+        const ROWS = 18;
+        const CELL = 1.05;
+        const OX = -((COLS - 1) * CELL) / 2;
+        const OY = -((ROWS - 1) * CELL) / 2;
+        const scale = new THREE.Vector3(0.95 / 0.68, 0.95 / 0.68, 0.95 / 0.68);
+
+        for (let r = -1; r < ROWS; r++) {
+          for (const c of [-1, COLS]) {
+            wallTargets.push({ pos: new THREE.Vector3(OX + c * CELL, OY + r * CELL, 0), scale });
+          }
+        }
+        for (let c = 0; c < COLS; c++) {
+          wallTargets.push({ pos: new THREE.Vector3(OX + c * CELL, OY - CELL, 0), scale });
+        }
+
+        voxelCubes.forEach((v, idx) => {
+          v.launchStartPos.copy(v.mesh.position);
+          v.launchStartScale = v.mesh.scale.clone();
+          const t = wallTargets[idx % wallTargets.length];
+          v.launchTargetPos.copy(t.pos);
+          v.launchTargetScale = t.scale;
+        });
+        return;
+      }
+
       // Build exact target transforms matching Wall Flyer 3D's first 5x5 wall + tunnel markers
       const CELL = 3.6;
       const HALF_SPAN = 7.2;
-      const wallTargets = [];
       for (let gx = 0; gx < 5; gx++) {
         for (let gy = 0; gy < 5; gy++) {
-          // Leave a 2x2 center opening (gx in 1..2, gy in 1..2)
           if (gx >= 1 && gx <= 2 && gy >= 1 && gy <= 2) continue;
           wallTargets.push({
             pos: new THREE.Vector3(gx * CELL - HALF_SPAN, gy * CELL - HALF_SPAN, -110),
