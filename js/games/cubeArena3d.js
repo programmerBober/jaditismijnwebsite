@@ -1,4 +1,4 @@
-// Cube Arena 3D — Fast First-Person Voxel Shooter with Wave Upgrades & Escalating Enemy Fire
+// Cube Arena 3D — Fast First-Person Voxel Shooter with Morphing 3D Upgrade Menu (Constant 3D Block Flow)
 
 export function createCubeArena3DGame() {
   const ARENA_HALF = 22;
@@ -6,6 +6,7 @@ export function createCubeArena3DGame() {
   const BASE_FOV = 96;
   const DASH_FOV = 116;
   const REFORM_DURATION = 0.65;
+  const UPGRADE_MORPH_DURATION = 0.55;
 
   const group = new THREE.Group();
   const staticBlocks = [];
@@ -15,7 +16,6 @@ export function createCubeArena3DGame() {
   const enemyBolts = [];
   const shards = [];
   const hudCubes = [];
-  const upgradeCubes = [];
   const explodingBlocks = [];
   const keys = new Set();
 
@@ -41,12 +41,24 @@ export function createCubeArena3DGame() {
   let fireCooldown = 0;
   let recoil = 0;
   let isFiring = false;
-  let damageFlash = 0;
 
   let fireLevel = 1;
   let spreadLevel = 1;
   let armorLevel = 1;
-  let choosingUpgrade = false;
+
+  // Morphing 3D Upgrade Menu state
+  let upgradePhase = 'none'; // 'none' | 'morphing_in' | 'choosing' | 'morphing_out'
+  let upgradeProgress = 0;
+  let hoveredUpgrade = -1;
+  let savedPx = 0;
+  let savedPy = EYE_HEIGHT;
+  let savedPz = 14;
+  let savedYaw = 0;
+  let savedPitch = 0;
+  let savedCamPos = new THREE.Vector3();
+  const pointerNdc = new THREE.Vector2(999, 999);
+  const raycaster = new THREE.Raycaster();
+  const upgradeMenuTargets = []; // { mesh, homePos, homeScale, homeRot, homeMat, menuPos, menuScale, menuMat, upgradeIndex }
 
   // Wave & Score state
   let score = 0;
@@ -64,7 +76,6 @@ export function createCubeArena3DGame() {
   const shardGeom = new THREE.BoxGeometry(0.38, 0.38, 0.38);
   const hudCubeGeom = new THREE.BoxGeometry(0.42, 0.42, 0.72);
   const padGeom = new THREE.BoxGeometry(2.6, 0.22, 2.6);
-  const upgradeGeom = new THREE.BoxGeometry(1.4, 1.4, 1.4);
 
   // --- Materials ---
   const floorMat = new THREE.MeshStandardMaterial({
@@ -155,7 +166,7 @@ export function createCubeArena3DGame() {
     flatShading: true,
   });
 
-  // --- 5x3 Voxel Font for 3D Sky HUD ---
+  // --- 5x3 Voxel Font ---
   const FONT = {
     '0': ['111', '101', '101', '101', '111'],
     '1': ['010', '110', '010', '010', '111'],
@@ -175,6 +186,10 @@ export function createCubeArena3DGame() {
     W: ['101', '101', '111', '111', '101'],
     A: ['010', '101', '111', '101', '101'],
     V: ['101', '101', '101', '101', '010'],
+    U: ['101', '101', '101', '101', '111'],
+    P: ['111', '101', '111', '100', '100'],
+    G: ['111', '100', '101', '101', '111'],
+    D: ['110', '101', '101', '101', '110'],
   };
 
   function clearHudCubes() {
@@ -199,7 +214,9 @@ export function createCubeArena3DGame() {
           hudCubes.push({
             mesh,
             homePos: mesh.position.clone(),
+            homeScale: mesh.scale.clone(),
             homeRot: mesh.rotation.clone(),
+            homeMat: mat,
           });
         }
       }
@@ -230,8 +247,14 @@ export function createCubeArena3DGame() {
     if (!hudEl) return;
     if (gameOver) {
       hudEl.textContent = `DESTROYED! — Score: ${score} • Wave ${wave} • Space / Click to reform`;
-    } else if (choosingUpgrade) {
-      hudEl.textContent = `WAVE ${wave} CLEARED! Pick Upgrade (Touch/Shoot Cube or Press 1/2/3): [1] Rapid Fire Lv.${fireLevel}  [2] Spread Lv.${spreadLevel}  [3] Armor+Speed Lv.${armorLevel}`;
+    } else if (upgradePhase !== 'none') {
+      const names = [
+        `[1] Rapid Fire (Lv.${fireLevel})`,
+        `[2] Spread Shot (Lv.${spreadLevel})`,
+        `[3] Armor+Speed (Lv.${armorLevel})`,
+      ];
+      const hoverHint = hoveredUpgrade >= 0 ? `Selected: ${names[hoveredUpgrade]} — Click!` : 'Click a 3D Block or Press 1 / 2 / 3';
+      hudEl.textContent = `WAVE ${wave} CLEARED! • ${hoverHint}`;
     } else {
       const lockHint = document.pointerLockElement ? 'Aim Locked' : 'Click to Lock Aim';
       hudEl.textContent = `CUBE ARENA 3D • HP: ${Math.max(0, Math.round(hp))}/${maxHp} • Wave: ${wave} • Score: ${score} • Fire:${fireLevel} Spread:${spreadLevel} Armor:${armorLevel} • ${lockHint}`;
@@ -246,7 +269,9 @@ export function createCubeArena3DGame() {
     staticBlocks.push({
       mesh,
       homePos: mesh.position.clone(),
+      homeScale: mesh.scale.clone(),
       homeRot: mesh.rotation.clone(),
+      homeMat: mat,
       solid,
       minX: x - sx * 0.5,
       maxX: x + sx * 0.5,
@@ -321,49 +346,120 @@ export function createCubeArena3DGame() {
     group.add(blasterGroup);
   }
 
-  function clearUpgrades() {
-    for (const u of upgradeCubes) group.remove(u.mesh);
-    upgradeCubes.length = 0;
-  }
+  // --- Morph ALL Arena + HUD blocks into a 3D Upgrade Menu ---
+  function startUpgradeMenuMorph() {
+    if (document.pointerLockElement) document.exitPointerLock();
+    isFiring = false;
+    upgradePhase = 'morphing_in';
+    upgradeProgress = 0;
+    hoveredUpgrade = -1;
 
-  function spawnUpgradeChoices() {
-    clearUpgrades();
-    choosingUpgrade = true;
-    const defs = [
-      { kind: 'fire', x: -4.2, mat: playerBoltMat },
-      { kind: 'spread', x: 0, mat: shooterMat },
-      { kind: 'armor', x: 4.2, mat: padMat },
-    ];
-    for (const d of defs) {
-      const mesh = new THREE.Mesh(upgradeGeom, d.mat);
-      mesh.position.set(d.x, 3.2, 0);
-      group.add(mesh);
-      upgradeCubes.push({ mesh, kind: d.kind, baseY: 3.2 });
+    // Save exact player position & camera angle so we return seamlessly
+    savedPx = px;
+    savedPy = py;
+    savedPz = pz;
+    savedYaw = yaw;
+    savedPitch = pitch;
+    savedCamPos.copy(cameraRef.position);
+
+    if (blasterGroup) blasterGroup.visible = false;
+    for (const pad of jumpPads) pad.mesh.visible = false;
+
+    // Build target 3D menu positions: "UPGRADE" header + 3 large clickable digits (1, 2, 3)
+    const targets = [];
+    const word = 'UPGRADE';
+    const titleStep = 0.72;
+    let cx = -((word.length * 4 - 1) * titleStep) / 2;
+    for (const ch of word) {
+      const glyph = FONT[ch];
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 3; c++) {
+          if (glyph[r][c] === '1') {
+            targets.push({
+              pos: new THREE.Vector3(cx + c * titleStep, 7.6 + (4 - r) * titleStep, 0),
+              scale: new THREE.Vector3(0.62, 0.62, 0.62),
+              mat: wallMat,
+              upgradeIndex: -1,
+            });
+          }
+        }
+      }
+      cx += 4 * titleStep;
     }
+
+    const slotSpecs = [
+      { digit: '1', x: -7.5, mat: playerBoltMat, idx: 0 },
+      { digit: '2', x: 0, mat: shooterMat, idx: 1 },
+      { digit: '3', x: 7.5, mat: padMat, idx: 2 },
+    ];
+    const digitStep = 1.05;
+    for (const s of slotSpecs) {
+      const glyph = FONT[s.digit];
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 3; c++) {
+          if (glyph[r][c] === '1') {
+            targets.push({
+              pos: new THREE.Vector3(s.x + (c - 1) * digitStep, 2.2 + (4 - r) * digitStep, 0),
+              scale: new THREE.Vector3(0.92, 0.92, 0.92),
+              mat: s.mat,
+              upgradeIndex: s.idx,
+            });
+          }
+        }
+      }
+    }
+
+    // Map every staticBlock & hudCube onto the upgrade menu targets
+    upgradeMenuTargets.length = 0;
+    const allBlocks = [...staticBlocks, ...hudCubes];
+    allBlocks.forEach((b, idx) => {
+      const t = targets[idx % targets.length];
+      b.mesh.material = t.mat;
+      upgradeMenuTargets.push({
+        mesh: b.mesh,
+        startPos: b.mesh.position.clone(),
+        startScale: b.mesh.scale.clone(),
+        startRot: b.mesh.rotation.clone(),
+        homePos: b.homePos.clone(),
+        homeScale: b.homeScale.clone(),
+        homeRot: b.homeRot.clone(),
+        homeMat: b.homeMat,
+        menuPos: t.pos.clone(),
+        menuScale: t.scale.clone(),
+        upgradeIndex: t.upgradeIndex,
+      });
+    });
+
     updateHud();
   }
 
-  function applyUpgrade(kind) {
-    if (!choosingUpgrade) return;
-    if (kind === 'fire') fireLevel += 1;
-    else if (kind === 'spread') spreadLevel += 1;
-    else if (kind === 'armor') {
+  function selectUpgrade(index) {
+    if (upgradePhase !== 'choosing') return;
+    if (index === 0) fireLevel += 1;
+    else if (index === 1) spreadLevel += 1;
+    else if (index === 2) {
       armorLevel += 1;
       maxHp += 25;
       hp = Math.min(maxHp, hp + 50);
     }
 
-    for (const u of upgradeCubes) {
-      spawnShards(u.mesh.position.x, u.mesh.position.y, u.mesh.position.z, u.mesh.material, 6);
+    upgradePhase = 'morphing_out';
+    upgradeProgress = 0;
+    hoveredUpgrade = -1;
+    document.body.style.cursor = 'default';
+
+    // Capture current menu transforms as start for morphing back to exact arena home
+    for (const u of upgradeMenuTargets) {
+      u.startPos.copy(u.mesh.position);
+      u.startScale.copy(u.mesh.scale);
+      u.startRot.copy(u.mesh.rotation);
+      u.mesh.material = u.homeMat;
     }
-    clearUpgrades();
-    choosingUpgrade = false;
 
     wave += 1;
     hp = Math.min(maxHp, hp + 15);
     waveSpawnQueue = 5 + wave * 3;
     spawnTimer = 0.55;
-    rebuildSkyHud(true);
     updateHud();
   }
 
@@ -444,7 +540,7 @@ export function createCubeArena3DGame() {
   }
 
   function firePlayerBolt() {
-    if (!cameraRef || fireCooldown > 0) return;
+    if (!cameraRef || fireCooldown > 0 || upgradePhase !== 'none') return;
     fireCooldown = Math.max(0.055, 0.14 - (fireLevel - 1) * 0.018);
     recoil = 0.08;
 
@@ -491,7 +587,6 @@ export function createCubeArena3DGame() {
 
   function triggerGameOverExplosion() {
     if (document.pointerLockElement) document.exitPointerLock();
-    clearUpgrades();
     explodingBlocks.length = 0;
 
     const pushBurst = (mesh, ephemeral, homePos = null, homeRot = null) => {
@@ -546,7 +641,6 @@ export function createCubeArena3DGame() {
   }
 
   function clearDynamic() {
-    clearUpgrades();
     for (const e of enemies) group.remove(e.mesh);
     enemies.length = 0;
     for (const b of playerBolts) group.remove(b.mesh);
@@ -561,8 +655,11 @@ export function createCubeArena3DGame() {
     clearDynamic();
     for (const s of staticBlocks) {
       s.mesh.position.copy(s.homePos);
+      s.mesh.scale.copy(s.homeScale);
       s.mesh.rotation.copy(s.homeRot);
+      s.mesh.material = s.homeMat;
     }
+    for (const pad of jumpPads) pad.mesh.visible = true;
 
     px = 0;
     py = EYE_HEIGHT;
@@ -576,13 +673,13 @@ export function createCubeArena3DGame() {
     fireLevel = 1;
     spreadLevel = 1;
     armorLevel = 1;
-    choosingUpgrade = false;
+    upgradePhase = 'none';
+    hoveredUpgrade = -1;
     dashCooldown = 0;
     dashTimer = 0;
     fireCooldown = 0;
     recoil = 0;
     isFiring = false;
-    damageFlash = 0;
     score = 0;
     wave = 1;
     waveSpawnQueue = 6;
@@ -608,11 +705,13 @@ export function createCubeArena3DGame() {
       startReform();
       return;
     }
-    if (choosingUpgrade) {
-      if (e.code === 'Digit1') { applyUpgrade('fire'); return; }
-      if (e.code === 'Digit2') { applyUpgrade('spread'); return; }
-      if (e.code === 'Digit3') { applyUpgrade('armor'); return; }
+    if (upgradePhase === 'choosing') {
+      if (e.code === 'Digit1') { selectUpgrade(0); return; }
+      if (e.code === 'Digit2') { selectUpgrade(1); return; }
+      if (e.code === 'Digit3') { selectUpgrade(2); return; }
     }
+    if (upgradePhase !== 'none') return;
+
     if (e.code === 'Space' && onGround && !gameOver && !isReforming) {
       e.preventDefault();
       onGround = false;
@@ -648,7 +747,10 @@ export function createCubeArena3DGame() {
   }
 
   function onPointerMove(e) {
-    if (gameOver || isReforming) return;
+    pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+    if (gameOver || isReforming || upgradePhase !== 'none') return;
     if (document.pointerLockElement) {
       yaw -= e.movementX * 0.0024;
       pitch = Math.max(-1.35, Math.min(1.35, pitch - e.movementY * 0.0024));
@@ -664,6 +766,12 @@ export function createCubeArena3DGame() {
       startReform();
       return;
     }
+    if (upgradePhase === 'choosing') {
+      if (hoveredUpgrade >= 0) selectUpgrade(hoveredUpgrade);
+      return;
+    }
+    if (upgradePhase !== 'none') return;
+
     if (!document.pointerLockElement && document.body.requestPointerLock) {
       document.body.requestPointerLock();
     }
@@ -692,6 +800,94 @@ export function createCubeArena3DGame() {
     },
 
     update(dt) {
+      // --- Morphing Arena -> 3D Upgrade Menu ---
+      if (upgradePhase === 'morphing_in') {
+        upgradeProgress = Math.min(1, upgradeProgress + dt / UPGRADE_MORPH_DURATION);
+        const eased = 1 - Math.pow(1 - upgradeProgress, 3);
+        for (const u of upgradeMenuTargets) {
+          u.mesh.position.lerpVectors(u.startPos, u.menuPos, eased);
+          u.mesh.scale.lerpVectors(u.startScale, u.menuScale, eased);
+          u.mesh.rotation.set(
+            u.startRot.x * (1 - eased),
+            u.startRot.y * (1 - eased),
+            u.startRot.z * (1 - eased)
+          );
+        }
+        cameraRef.position.lerpVectors(savedCamPos, new THREE.Vector3(0, 4.8, 20), eased);
+        cameraRef.lookAt(0, 4.4, 0);
+        cameraRef.fov += (65 - cameraRef.fov) * Math.min(1, dt * 8);
+        cameraRef.updateProjectionMatrix();
+
+        if (upgradeProgress >= 1) upgradePhase = 'choosing';
+        return;
+      }
+
+      // --- Choosing Upgrade on 3D Menu ---
+      if (upgradePhase === 'choosing') {
+        cameraRef.position.set(0, 4.8, 20);
+        cameraRef.lookAt(0, 4.4, 0);
+
+        raycaster.setFromCamera(pointerNdc, cameraRef);
+        const interactive = upgradeMenuTargets.filter((u) => u.upgradeIndex >= 0).map((u) => u.mesh);
+        const hits = raycaster.intersectObjects(interactive, false);
+        let nextHover = -1;
+        if (hits.length > 0) {
+          const hitObj = upgradeMenuTargets.find((u) => u.mesh === hits[0].object);
+          if (hitObj) nextHover = hitObj.upgradeIndex;
+        }
+        if (nextHover !== hoveredUpgrade) {
+          hoveredUpgrade = nextHover;
+          document.body.style.cursor = hoveredUpgrade >= 0 ? 'pointer' : 'default';
+          updateHud();
+        }
+
+        const now = performance.now() * 0.004;
+        for (const u of upgradeMenuTargets) {
+          if (u.upgradeIndex < 0) continue;
+          const isHov = u.upgradeIndex === hoveredUpgrade;
+          const s = isHov ? 1.18 : 1.0;
+          u.mesh.scale.set(u.menuScale.x * s, u.menuScale.y * s, u.menuScale.z * s);
+          u.mesh.position.z = isHov ? 1.2 + Math.sin(now) * 0.2 : 0;
+        }
+        return;
+      }
+
+      // --- Morphing 3D Upgrade Menu -> Exact Original Arena & Player Position ---
+      if (upgradePhase === 'morphing_out') {
+        upgradeProgress = Math.min(1, upgradeProgress + dt / UPGRADE_MORPH_DURATION);
+        const eased = 1 - Math.pow(1 - upgradeProgress, 3);
+        for (const u of upgradeMenuTargets) {
+          u.mesh.position.lerpVectors(u.startPos, u.homePos, eased);
+          u.mesh.scale.lerpVectors(u.startScale, u.homeScale, eased);
+          u.mesh.rotation.set(
+            u.startRot.x * (1 - eased) + u.homeRot.x * eased,
+            u.startRot.y * (1 - eased) + u.homeRot.y * eased,
+            u.startRot.z * (1 - eased) + u.homeRot.z * eased
+          );
+        }
+        cameraRef.position.lerpVectors(new THREE.Vector3(0, 4.8, 20), savedCamPos, eased);
+        cameraRef.fov += (BASE_FOV - cameraRef.fov) * Math.min(1, dt * 8);
+        cameraRef.updateProjectionMatrix();
+
+        if (upgradeProgress >= 1) {
+          upgradePhase = 'none';
+          px = savedPx;
+          py = savedPy;
+          pz = savedPz;
+          yaw = savedYaw;
+          pitch = savedPitch;
+          cameraRef.position.set(px, py, pz);
+          cameraRef.rotation.set(pitch, yaw, 0);
+          cameraRef.fov = BASE_FOV;
+          cameraRef.updateProjectionMatrix();
+          for (const pad of jumpPads) pad.mesh.visible = true;
+          if (blasterGroup) blasterGroup.visible = true;
+          rebuildSkyHud(true);
+          updateHud();
+        }
+        return;
+      }
+
       if (isReforming) {
         reformProgress = Math.min(1, reformProgress + dt / REFORM_DURATION);
         const eased = 1 - Math.pow(1 - reformProgress, 3);
@@ -726,7 +922,6 @@ export function createCubeArena3DGame() {
 
       if (dashCooldown > 0) dashCooldown -= dt;
       if (fireCooldown > 0) fireCooldown -= dt;
-      if (damageFlash > 0) damageFlash -= dt;
       if (isFiring) firePlayerBolt();
 
       // --- FPS Movement + Dash ---
@@ -813,32 +1008,17 @@ export function createCubeArena3DGame() {
         blasterGroup.translateZ(recoil);
       }
 
-      // --- Upgrade Pedestals Animation & Touch Pickup ---
-      if (choosingUpgrade) {
-        const now = performance.now() * 0.003;
-        for (const u of upgradeCubes) {
-          u.mesh.rotation.y += dt * 2.2;
-          u.mesh.rotation.x += dt * 1.1;
-          u.mesh.position.y = u.baseY + Math.sin(now) * 0.35;
-          if (Math.hypot(px - u.mesh.position.x, py - 0.6 - u.mesh.position.y, pz - u.mesh.position.z) < 2.2) {
-            applyUpgrade(u.kind);
-            break;
-          }
-        }
-      }
-
       // --- Wave Spawning ---
-      if (!choosingUpgrade) {
-        if (waveSpawnQueue > 0) {
-          spawnTimer -= dt;
-          if (spawnTimer <= 0) {
-            spawnEnemy();
-            waveSpawnQueue -= 1;
-            spawnTimer = Math.max(0.22, 0.8 - wave * 0.05);
-          }
-        } else if (enemies.length === 0) {
-          spawnUpgradeChoices();
+      if (waveSpawnQueue > 0) {
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnEnemy();
+          waveSpawnQueue -= 1;
+          spawnTimer = Math.max(0.22, 0.8 - wave * 0.05);
         }
+      } else if (enemies.length === 0) {
+        startUpgradeMenuMorph();
+        return;
       }
 
       // --- Player Bolts ---
@@ -850,41 +1030,27 @@ export function createCubeArena3DGame() {
         b.mesh.position.z += b.vz * dt;
 
         let hit = false;
-
-        // Allow shooting an upgrade cube to select it!
-        if (choosingUpgrade) {
-          for (const u of upgradeCubes) {
-            if (b.mesh.position.distanceTo(u.mesh.position) < 1.35) {
-              applyUpgrade(u.kind);
-              hit = true;
-              break;
-            }
-          }
-        }
-
-        if (!hit) {
-          for (let j = enemies.length - 1; j >= 0; j--) {
-            const e = enemies[j];
-            if (b.mesh.position.distanceTo(e.mesh.position) < e.size * 0.85 + 0.35) {
-              e.hp -= 1;
-              hit = true;
-              spawnShards(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z, e.mesh.material, 4);
-              if (e.hp <= 0) {
-                const ex = e.mesh.position.x;
-                const ey = e.mesh.position.y;
-                const ez = e.mesh.position.z;
-                spawnShards(ex, ey, ez, e.mesh.material, 10);
-                group.remove(e.mesh);
-                enemies.splice(j, 1);
-                score += e.type === 'splitter' ? 60 : e.type === 'sniper' ? 45 : e.type === 'shooter' ? 30 : 15;
-                if (e.type === 'splitter') {
-                  spawnEnemy('swarmer', { x: ex - 1.2, y: 0.9, z: ez });
-                  spawnEnemy('swarmer', { x: ex + 1.2, y: 0.9, z: ez });
-                }
-                rebuildSkyHud(false);
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          if (b.mesh.position.distanceTo(e.mesh.position) < e.size * 0.85 + 0.35) {
+            e.hp -= 1;
+            hit = true;
+            spawnShards(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z, e.mesh.material, 4);
+            if (e.hp <= 0) {
+              const ex = e.mesh.position.x;
+              const ey = e.mesh.position.y;
+              const ez = e.mesh.position.z;
+              spawnShards(ex, ey, ez, e.mesh.material, 10);
+              group.remove(e.mesh);
+              enemies.splice(j, 1);
+              score += e.type === 'splitter' ? 60 : e.type === 'sniper' ? 45 : e.type === 'shooter' ? 30 : 15;
+              if (e.type === 'splitter') {
+                spawnEnemy('swarmer', { x: ex - 1.2, y: 0.9, z: ez });
+                spawnEnemy('swarmer', { x: ex + 1.2, y: 0.9, z: ez });
               }
-              break;
+              rebuildSkyHud(false);
             }
+            break;
           }
         }
 
@@ -909,7 +1075,6 @@ export function createCubeArena3DGame() {
         const nx = dx / dist;
         const nz = dz / dist;
 
-        // Sideways strafe/dodge grows stronger on higher waves & snipers/shooters!
         e.strafeTimer -= dt;
         if (e.strafeTimer <= 0) {
           e.strafeDir *= -1;
@@ -927,7 +1092,6 @@ export function createCubeArena3DGame() {
         e.mesh.position.z = Math.max(-limit, Math.min(limit, e.mesh.position.z));
         e.mesh.rotation.y += dt * (2.2 + wave * 0.25);
 
-        // Shooting back
         if (e.type === 'shooter' || e.type === 'sniper') {
           e.mesh.position.y = 3.8 + Math.sin(performance.now() * 0.004 + e.bobOffset) * 0.95;
           e.fireTimer -= dt;
@@ -941,7 +1105,6 @@ export function createCubeArena3DGame() {
             const projSpeed = 23 + wave * 2.4;
 
             if (wave >= 3 && e.type === 'shooter') {
-              // 3-bolt spread on Wave 3+
               for (const ang of [-0.12, 0, 0.12]) {
                 const d = aimDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
                 fireEnemyBolt(e.mesh.position, d, projSpeed);
@@ -954,7 +1117,6 @@ export function createCubeArena3DGame() {
           e.fireTimer -= dt;
           if (e.fireTimer <= 0) {
             e.fireTimer = Math.max(1.2, 2.4 - wave * 0.1);
-            // 4-way radial burst
             for (const ang of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
               fireEnemyBolt(e.mesh.position, new THREE.Vector3(Math.cos(ang), 0.06, Math.sin(ang)), 18 + wave * 1.5);
             }
@@ -966,7 +1128,6 @@ export function createCubeArena3DGame() {
           e.size * 0.7 + 0.85
         ) {
           hp -= 35 * dt;
-          damageFlash = 0.2;
           if (hp <= 0) {
             hp = 0;
             gameOver = true;
@@ -989,7 +1150,6 @@ export function createCubeArena3DGame() {
 
         if (Math.hypot(eb.mesh.position.x - px, eb.mesh.position.y - (py - 0.3), eb.mesh.position.z - pz) < 1.05) {
           hp -= 15 + Math.min(10, wave);
-          damageFlash = 0.25;
           group.remove(eb.mesh);
           enemyBolts.splice(i, 1);
           if (hp <= 0) {
@@ -1029,6 +1189,7 @@ export function createCubeArena3DGame() {
 
     dispose(scene) {
       if (document.pointerLockElement) document.exitPointerLock();
+      document.body.style.cursor = 'default';
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('pointermove', onPointerMove);
@@ -1050,7 +1211,6 @@ export function createCubeArena3DGame() {
       shardGeom.dispose();
       hudCubeGeom.dispose();
       padGeom.dispose();
-      upgradeGeom.dispose();
 
       floorMat.dispose();
       wallMat.dispose();
