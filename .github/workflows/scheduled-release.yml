@@ -1,0 +1,26 @@
+name: Scheduled Release
+
+on:
+  schedule:
+    - cron: '0 9 7 12 *' # 09:00 UTC = 10:00 CET on Dec 7
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  merge-scheduled:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge scheduled/tetris-3d into main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin scheduled/tetris-3d
+          git merge --no-edit origin/scheduled/tetris-3d
+          git push origin main
