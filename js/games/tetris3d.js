@@ -33,12 +33,17 @@ export function createTetris3DGame() {
     O: ['111', '101', '101', '101', '111'],
     R: ['110', '101', '110', '101', '101'],
     E: ['111', '100', '110', '100', '111'],
+    L: ['100', '100', '100', '100', '111'],
+    I: ['111', '010', '010', '010', '111'],
+    N: ['101', '111', '111', '101', '101'],
   };
 
   const group = new THREE.Group();
   const scoreGroup = new THREE.Group();
+  const linesGroup = new THREE.Group();
   const nextGroup = new THREE.Group();
   group.add(scoreGroup);
+  group.add(linesGroup);
   group.add(nextGroup);
   const borderCubes = [];
   const labelCubes = [];
@@ -49,6 +54,7 @@ export function createTetris3DGame() {
   const nextStartPositions = [];
   const nextTargetPositions = [];
   const scoreCubes = [];
+  const linesCubes = [];
 
   const cubeGeom = new THREE.BoxGeometry(0.95, 0.95, 0.95);
   const scoreCubeGeom = new THREE.BoxGeometry(0.28, 0.28, 0.28);
@@ -97,14 +103,12 @@ export function createTetris3DGame() {
   let nextType = Math.floor(Math.random() * SHAPES.length);
   let nextMorph = 1;
   let scoreMorph = 1;
+  let linesMorph = 1;
   const NEXT_CENTER = new THREE.Vector3(8.5, 4.5, 0);
 
-  function buildScoreLabel() {
-    const word = 'SCORE';
+  function buildBlockLabel(word, startX, baseY) {
     const step = 0.36;
     const spacing = 1.42;
-    const startX = -13.4;
-    const baseY = 7.8;
 
     for (let i = 0; i < word.length; i++) {
       const rows = DIGIT_FONT[word[i]];
@@ -122,12 +126,11 @@ export function createTetris3DGame() {
     }
   }
 
-  function renderBlockScore(animate = true) {
-    const text = String(score);
+  function renderBlockNumber(value, pool, targetGroup, baseY, animate = true) {
+    const text = String(value);
     const step = 0.48;
     const digitSpacing = 1.85;
     const startX = -8.2 - (text.length - 1) * digitSpacing;
-    const baseY = 4.6;
 
     const targets = [];
     for (let i = 0; i < text.length; i++) {
@@ -142,12 +145,12 @@ export function createTetris3DGame() {
       }
     }
 
-    while (scoreCubes.length < targets.length) {
+    while (pool.length < targets.length) {
       const m = new THREE.Mesh(scoreCubeGeom, scoreMat);
       m.position.set(-8.2, baseY, 0);
       m.scale.setScalar(0.001);
-      scoreGroup.add(m);
-      scoreCubes.push({
+      targetGroup.add(m);
+      pool.push({
         mesh: m,
         startPos: m.position.clone(),
         targetPos: m.position.clone(),
@@ -156,8 +159,8 @@ export function createTetris3DGame() {
       });
     }
 
-    for (let i = 0; i < scoreCubes.length; i++) {
-      const sc = scoreCubes[i];
+    for (let i = 0; i < pool.length; i++) {
+      const sc = pool[i];
       sc.startPos.copy(sc.mesh.position);
       sc.startScale = sc.mesh.scale.x;
       if (i < targets.length) {
@@ -175,16 +178,17 @@ export function createTetris3DGame() {
         }
       }
     }
-    scoreMorph = animate ? 0 : 1;
+    return animate ? 0 : 1;
   }
 
   function updateHud() {
-    renderBlockScore(true);
+    scoreMorph = renderBlockNumber(score, scoreCubes, scoreGroup, 4.6, true);
+    linesMorph = renderBlockNumber(lines, linesCubes, linesGroup, -1.6, true);
     if (!hudEl) return;
     if (gameOver) {
-      hudEl.textContent = `GAME OVER — ${lines} lines  •  Space / Click to retry`;
+      hudEl.textContent = `GAME OVER  •  Space / Click to retry`;
     } else {
-      hudEl.textContent = `TETRIS 3D  •  Lines: ${lines}  •  ←/→ Move  ↑ Rotate  Space Drop`;
+      hudEl.textContent = `TETRIS 3D  •  ←/→ Move  ↑ Rotate  Space Drop`;
     }
   }
 
@@ -428,7 +432,7 @@ export function createTetris3DGame() {
         life: 99,
       });
     }
-    for (const sc of scoreCubes) {
+    for (const sc of [...scoreCubes, ...linesCubes]) {
       if (sc.targetScale <= 0.01) continue;
       explodingBlocks.push({
         mesh: sc.mesh,
@@ -476,7 +480,6 @@ export function createTetris3DGame() {
       }
     }
     explodingBlocks.length = 0;
-    renderBlockScore(true);
     spawnPiece();
     updateHud();
   }
@@ -539,7 +542,8 @@ export function createTetris3DGame() {
       camera.lookAt(0, 0, 0);
 
       buildBorder();
-      buildScoreLabel();
+      buildBlockLabel('SCORE', -13.4, 7.8);
+      buildBlockLabel('LINES', -13.4, 1.4);
       updateNextPreview(false);
       spawnPiece();
       updateHud();
@@ -596,7 +600,7 @@ export function createTetris3DGame() {
         }
       }
 
-      // Snappy 3D Score cubes transform with smooth middle frames
+      // Snappy 3D Score & Lines cubes transform with smooth middle frames
       if (scoreMorph < 1 && !gameOver) {
         scoreMorph = Math.min(1, scoreMorph + dt * 14.0);
         const eased = 1 - Math.pow(1 - scoreMorph, 3);
@@ -604,6 +608,15 @@ export function createTetris3DGame() {
           sc.mesh.position.lerpVectors(sc.startPos, sc.targetPos, eased);
           const s = sc.startScale + (sc.targetScale - sc.startScale) * eased;
           sc.mesh.scale.setScalar(s);
+        }
+      }
+      if (linesMorph < 1 && !gameOver) {
+        linesMorph = Math.min(1, linesMorph + dt * 14.0);
+        const eased = 1 - Math.pow(1 - linesMorph, 3);
+        for (const lc of linesCubes) {
+          lc.mesh.position.lerpVectors(lc.startPos, lc.targetPos, eased);
+          const s = lc.startScale + (lc.targetScale - lc.startScale) * eased;
+          lc.mesh.scale.setScalar(s);
         }
       }
 
