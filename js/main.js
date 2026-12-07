@@ -176,7 +176,7 @@ function startLaunchGame(slot) {
   pendingSlot = slot;
   menuHud.classList.add('hidden');
   document.body.style.cursor = 'default';
-  menu3d.startLaunchTransition();
+  menu3d.startLaunchTransition(slot.id);
 }
 
 function enterGame(slot) {
@@ -393,10 +393,16 @@ function animate() {
       document.body.style.cursor = 'default';
     }
   } else if (currentState === STATE.LAUNCHING) {
-    // Smoothly zoom camera & ramp FOV to 112 while menu blocks transform into tunnel
-    camera.position.lerp(new THREE.Vector3(0, 1.6, 5.0), Math.min(1, dt * 6));
-    camera.lookAt(0, 0, -30);
-    camera.fov += (112 - camera.fov) * Math.min(1, dt * 6);
+    if (pendingSlot && pendingSlot.id === 'tetris-3d') {
+      camera.position.lerp(new THREE.Vector3(0, 0, 24), Math.min(1, dt * 6));
+      camera.lookAt(0, 0, 0);
+      camera.fov += (60 - camera.fov) * Math.min(1, dt * 6);
+    } else {
+      // Smoothly zoom camera & ramp FOV to 112 while menu blocks transform into tunnel
+      camera.position.lerp(new THREE.Vector3(0, 1.6, 5.0), Math.min(1, dt * 6));
+      camera.lookAt(0, 0, -30);
+      camera.fov += (112 - camera.fov) * Math.min(1, dt * 6);
+    }
     camera.updateProjectionMatrix();
 
     const launched = menu3d.updateLaunch(dt);
