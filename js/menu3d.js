@@ -181,6 +181,34 @@ export function createMenu3D(scene, sourceCubes) {
         return;
       }
 
+      if (gameId === 'cube-arena') {
+        // Reshape menu blocks directly into Cube Arena's perimeter walls + corner cover pillars
+        const ARENA_HALF = 22;
+        const wallHScale = new THREE.Vector3(6.8 / 0.68, 4.4 / 0.68, 1.4 / 0.68);
+        const wallVScale = new THREE.Vector3(1.4 / 0.68, 4.4 / 0.68, 6.8 / 0.68);
+        const pillarScale = new THREE.Vector3(2.0 / 0.68, 6.0 / 0.68, 2.0 / 0.68);
+        for (let p = -ARENA_HALF + 3.5; p <= ARENA_HALF - 3.5; p += 7.5) {
+          wallTargets.push({ pos: new THREE.Vector3(p, 2.2, -ARENA_HALF), scale: wallHScale });
+          wallTargets.push({ pos: new THREE.Vector3(p, 2.2, ARENA_HALF), scale: wallHScale });
+          wallTargets.push({ pos: new THREE.Vector3(-ARENA_HALF, 2.2, p), scale: wallVScale });
+          wallTargets.push({ pos: new THREE.Vector3(ARENA_HALF, 2.2, p), scale: wallVScale });
+        }
+        for (const cx of [-7.5, 7.5]) {
+          for (const cz of [-7.5, 7.5]) {
+            wallTargets.push({ pos: new THREE.Vector3(cx, 3.0, cz), scale: pillarScale });
+          }
+        }
+
+        voxelCubes.forEach((v, idx) => {
+          v.launchStartPos.copy(v.mesh.position);
+          v.launchStartScale = v.mesh.scale.clone();
+          const t = wallTargets[idx % wallTargets.length];
+          v.launchTargetPos.copy(t.pos);
+          v.launchTargetScale = t.scale;
+        });
+        return;
+      }
+
       // Build exact target transforms matching Wall Flyer 3D's first 5x5 wall + tunnel markers
       const CELL = 3.6;
       const HALF_SPAN = 7.2;
