@@ -209,6 +209,33 @@ export function createMenu3D(scene, sourceCubes) {
         return;
       }
 
+      if (gameId === 'neon-racer-3d') {
+        // Reshape menu blocks directly into Neon Racer 3D's highway rails + skyline pillars
+        const railScale = new THREE.Vector3(0.65 / 0.68, 0.85 / 0.68, 6.5 / 0.68);
+        const pillarScale = new THREE.Vector3(1.1 / 0.68, 16 / 0.68, 1.1 / 0.68);
+        for (let i = 0; i < 24; i++) {
+          const z = 8 - i * 7.5;
+          for (const side of [-1, 1]) {
+            wallTargets.push({ pos: new THREE.Vector3(side * 8.85, 0.42, z), scale: railScale });
+          }
+        }
+        for (let i = 0; i < 12; i++) {
+          const z = -i * 15;
+          for (const side of [-1, 1]) {
+            wallTargets.push({ pos: new THREE.Vector3(side * 14.9, 6.5, z), scale: pillarScale });
+          }
+        }
+
+        voxelCubes.forEach((v, idx) => {
+          v.launchStartPos.copy(v.mesh.position);
+          v.launchStartScale = v.mesh.scale.clone();
+          const t = wallTargets[idx % wallTargets.length];
+          v.launchTargetPos.copy(t.pos);
+          v.launchTargetScale = t.scale;
+        });
+        return;
+      }
+
       // Build exact target transforms matching Wall Flyer 3D's first 5x5 wall + tunnel markers
       const CELL = 3.6;
       const HALF_SPAN = 7.2;
