@@ -2,7 +2,7 @@ import { GAME_SLOTS } from './gameRegistry.js';
 import { createMenu3D } from './menu3d.js?v=5';
 import { createChangelogWall } from './changelogWall.js?v=5';
 import { createBossFight } from './bossFight.js?v=5';
-import { createCubeDating, playDoorbellChime } from './cubeDating.js?v=7';
+import { createCubeDating, playDoorbellChime } from './cubeDating.js?v=8';
 
 const STATE = {
   IDLE: 'IDLE',

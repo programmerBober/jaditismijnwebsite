@@ -16,6 +16,7 @@ export const POEM_WORDS = [
   { word: 'geometrie', pts: 1 },
   { word: 'thee', pts: 1 },
   { word: 'gumball', pts: 1 },
+  { word: 'GTA VI', pts: 2 },
   { word: 'PLUH', pts: -1 },
   { word: 'huiswerk', pts: -1 },
   { word: 'wifi', pts: -1 },
@@ -263,10 +264,18 @@ export const STORY = {
     blush: 3,
     text: 'De meeste kubussen op het startscherm draaien maar een beetje doelloos rond in het donker. Maar met jou voelt het alsof ik echt leef...',
     choices: [
+      { label: 'Ik zou jou kiezen eerder dan Lucia van GTA VI 😳', delta: 3, next: 'act3_c1_lucia' },
       { label: 'Ik blijf zo lang als je wilt, Kubus-chan ♥', delta: 2, next: 'act3_c1_stay' },
       { label: 'We kunnen samen ontsnappen uit deze HTML-pagina', delta: 1, next: 'act3_c1_escape' },
       { label: 'Klinkt als een skill issue ngl', delta: -2, next: 'act3_c1_skill' },
     ],
+  },
+  act3_c1_lucia: {
+    mood: 'blush',
+    blush: 5,
+    hop: true,
+    text: 'W-WAT?! EERDER DAN LUCIA VAN GTA VI?! *pop-up: "Kubus-chan will appreciate this."* J-je zou mij niet eens inruilen voor haar in Vice City?! *smelt volledig* //// ...wacht, waarom glitcht het scherm ineens?',
+    next: 'act4_1',
   },
   act3_c1_stay: {
     mood: 'happy',

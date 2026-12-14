@@ -1,4 +1,4 @@
-import { POEM_WORDS, STORY } from './datingScript.js?v=7';
+import { POEM_WORDS, STORY } from './datingScript.js?v=8';
 
 // Cute Web Audio SFX (ding-dong, DDLC blips, hearts, bass-boosted PLUH)
 function createDatingSfx() {
