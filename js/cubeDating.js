@@ -1,4 +1,4 @@
-import { POEM_WORDS, STORY } from './datingScript.js?v=8';
+import { POEM_WORDS, STORY } from './datingScript.js?v=9';
 
 // Cute Web Audio SFX (ding-dong, DDLC blips, hearts, bass-boosted PLUH)
 function createDatingSfx() {
@@ -177,7 +177,7 @@ function createAnimeCubeFace() {
       ctx.font = '800 40px "Consolas", monospace';
       const jx = (Math.random() - 0.5) * 10;
       const jy = (Math.random() - 0.5) * 10;
-      ctx.fillText('ALLEEN KUBUS-CHAN', 48 + jx, 268 + jy);
+      ctx.fillText('ALLEEN CUBE-BERTA', 52 + jx, 268 + jy);
       tex.needsUpdate = true;
       return;
     }
@@ -318,7 +318,7 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
     <div class="ddlc-stage" id="ddlc-stage"></div>
     <div class="ddlc-choices" id="ddlc-choices"></div>
     <div class="ddlc-dialog" id="ddlc-dialog">
-      <div class="ddlc-name">Kubus-chan</div>
+      <div class="ddlc-name">Cube-Berta</div>
       <div class="ddlc-text" id="ddlc-text"></div>
       <div class="ddlc-hint" id="ddlc-hint">klik om door te gaan ▼</div>
     </div>
@@ -524,7 +524,7 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
 
   function showNode(id, meta = {}) {
     if (id === 'end_check_love') {
-      id = affection >= 6 ? 'end_love_1' : 'end_tsun';
+      id = affection >= 4 ? 'end_love_1' : 'end_tsun';
     }
     currentNodeId = id;
     const node = STORY[id];
