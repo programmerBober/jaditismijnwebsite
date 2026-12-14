@@ -17,19 +17,18 @@ const CUBE_H = 2.95;
 const CUBE_D = 1.3;
 const GAP = 0.14;
 
-function buildChangelogTexture() {
+function buildChangelogTexture(renderer) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 640;
+  canvas.width = 2048;
+  canvas.height = 1280;
   const ctx = canvas.getContext('2d');
 
-  // High-contrast dark slate panel so text stays readable through low-res PS1 canvas
   ctx.fillStyle = '#161b22';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   // Subtle grid lines matching cube seams
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 6;
   for (let c = 1; c < COLS; c++) {
     const x = (c / COLS) * canvas.width;
     ctx.beginPath();
@@ -47,35 +46,38 @@ function buildChangelogTexture() {
 
   // Outer accent border
   ctx.strokeStyle = '#58a6ff';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+  ctx.lineWidth = 16;
+  ctx.strokeRect(16, 16, canvas.width - 32, canvas.height - 32);
 
-  // Render changelog lines
-  let y = 78;
+  // Render crisp changelog lines
+  let y = 152;
   CHANGELOG_LINES.forEach((item) => {
     if (item.header) {
-      ctx.font = '800 38px "Consolas", "Courier New", monospace';
+      ctx.font = '800 76px "Consolas", "Courier New", monospace';
       ctx.fillStyle = '#79c0ff';
-      ctx.fillText(item.text, 44, y);
-      y += 22;
+      ctx.fillText(item.text, 88, y);
+      y += 42;
       ctx.fillStyle = 'rgba(121, 192, 255, 0.45)';
-      ctx.fillRect(44, y, canvas.width - 88, 4);
-      y += 52;
+      ctx.fillRect(88, y, canvas.width - 176, 8);
+      y += 108;
     } else {
-      ctx.font = '700 31px "Consolas", "Courier New", monospace';
+      ctx.font = '700 62px "Consolas", "Courier New", monospace';
       const datePart = item.text.slice(0, 5);
       const descPart = item.text.slice(5);
       ctx.fillStyle = '#79c0ff';
-      ctx.fillText(datePart, 44, y);
+      ctx.fillText(datePart, 88, y);
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(descPart, 44 + ctx.measureText(datePart).width, y);
-      y += 56;
+      ctx.fillText(descPart, 88 + ctx.measureText(datePart).width, y);
+      y += 112;
     }
   });
 
   const texture = new THREE.CanvasTexture(canvas);
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  if (renderer) {
+    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  }
   texture.needsUpdate = true;
   return texture;
 }
@@ -98,12 +100,12 @@ function createTiledCubeGeometry(col, row) {
   return geom;
 }
 
-export function createChangelogWall(scene, sourceCubes) {
+export function createChangelogWall(scene, sourceCubes, renderer) {
   const wallGroup = new THREE.Group();
   wallGroup.visible = false;
   scene.add(wallGroup);
 
-  const texture = buildChangelogTexture();
+  const texture = buildChangelogTexture(renderer);
   const frontMat = new THREE.MeshBasicMaterial({ map: texture });
   const sideMat = new THREE.MeshStandardMaterial({
     color: 0xd0d7de,

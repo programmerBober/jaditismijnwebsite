@@ -50,7 +50,7 @@ const PLAY_EMISSIVE_IDLE = new THREE.Color(0x000000);
 const PLAY_EMISSIVE_HOVER = new THREE.Color(0x1f6feb);
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
-const pixelScale = 0.32;
+let pixelScale = 0.32;
 
 function updateRendererSize() {
   renderer.setSize(
@@ -58,6 +58,11 @@ function updateRendererSize() {
     Math.floor(window.innerHeight * pixelScale),
     false
   );
+}
+function setPixelScale(scale) {
+  if (pixelScale === scale) return;
+  pixelScale = scale;
+  updateRendererSize();
 }
 updateRendererSize();
 renderer.setPixelRatio(1);
@@ -120,7 +125,7 @@ for (let i = 0; i < cubeCount; i++) {
 }
 
 const menu3d = createMenu3D(scene, cubes);
-const changelogWall = createChangelogWall(scene, cubes);
+const changelogWall = createChangelogWall(scene, cubes, renderer);
 
 // --- Hidden 3D Play Button tucked between the cubes ---
 const playGeom = new THREE.CylinderGeometry(1.15, 1.15, 0.45, 3);
@@ -172,6 +177,7 @@ function enterSplitMenu() {
 function enterChangelog() {
   if (currentState !== STATE.IDLE) return;
   currentState = STATE.CHANGELOG;
+  setPixelScale(Math.min(window.devicePixelRatio || 1, 1.5));
   playMesh.visible = false;
   isPlayHovered = false;
   document.body.style.cursor = 'default';
@@ -207,6 +213,7 @@ function enterIdle() {
     activeBoss = null;
   }
   changelogWall.hide();
+  setPixelScale(0.32);
   currentState = STATE.IDLE;
   playMesh.visible = true;
   menuHud.classList.add('hidden');
@@ -516,9 +523,9 @@ function animate() {
   } else if (currentState === STATE.CHANGELOG) {
     targetX += (mouseX - targetX) * camDamp;
     targetY += (mouseY - targetY) * camDamp;
-    camera.position.x += (targetX * 4 - camera.position.x) * camDamp;
-    camera.position.y += (-targetY * 4 - camera.position.y) * camDamp;
-    camera.position.z += (22 - camera.position.z) * (1 - Math.exp(-4.5 * dt));
+    camera.position.x += (targetX * 3.5 - camera.position.x) * camDamp;
+    camera.position.y += (-targetY * 3.5 - camera.position.y) * camDamp;
+    camera.position.z += (19.5 - camera.position.z) * (1 - Math.exp(-4.5 * dt));
     camera.lookAt(0, 0, 0);
     changelogWall.update(dt, elapsedTime, pointerNdc);
   } else if (currentState === STATE.BOSS && activeBoss) {
