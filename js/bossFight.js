@@ -202,6 +202,7 @@ export function createBossFight(scene, camera, sourceCubes, { arenaEl, hudEl, on
   // --- 3D Multi-Cube Boss Assembly (Omega Kubus) ---
   const bossRoot = new THREE.Group();
   bossRoot.position.set(0, 4.4, 0);
+  bossRoot.scale.setScalar(0.01);
   scene.add(bossRoot);
 
   const disposableGeoms = [];

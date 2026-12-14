@@ -1,7 +1,7 @@
 import { GAME_SLOTS } from './gameRegistry.js';
-import { createMenu3D } from './menu3d.js';
-import { createChangelogWall } from './changelogWall.js';
-import { createBossFight } from './bossFight.js';
+import { createMenu3D } from './menu3d.js?v=4';
+import { createChangelogWall } from './changelogWall.js?v=4';
+import { createBossFight } from './bossFight.js?v=4';
 
 const STATE = {
   IDLE: 'IDLE',
