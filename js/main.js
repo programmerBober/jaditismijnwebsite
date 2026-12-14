@@ -1,5 +1,7 @@
 import { GAME_SLOTS } from './gameRegistry.js';
 import { createMenu3D } from './menu3d.js';
+import { createChangelogWall } from './changelogWall.js';
+import { createBossFight } from './bossFight.js';
 
 const STATE = {
   IDLE: 'IDLE',
@@ -7,16 +9,24 @@ const STATE = {
   MENU: 'MENU',
   LAUNCHING: 'LAUNCHING',
   PLAYING: 'PLAYING',
+  CHANGELOG: 'CHANGELOG',
+  BOSS: 'BOSS',
 };
 
 let currentState = STATE.IDLE;
 let activeGame = null;
+let activeBoss = null;
 let pendingSlot = null;
 
 // --- DOM Elements ---
 const container = document.getElementById('canvas-container');
 const uiLayer = document.getElementById('ui-layer');
 const titleEl = document.getElementById('title');
+const changelogBtn = document.getElementById('changelog-btn');
+const changelogHud = document.getElementById('changelog-hud');
+const changelogBackBtn = document.getElementById('changelog-back-btn');
+const bossArena = document.getElementById('boss-arena');
+const bossHud = document.getElementById('boss-hud');
 const menuHud = document.getElementById('menu-hud');
 const backToHomeBtn = document.getElementById('back-home-btn');
 const gameHud = document.getElementById('game-hud');
@@ -110,6 +120,7 @@ for (let i = 0; i < cubeCount; i++) {
 }
 
 const menu3d = createMenu3D(scene, cubes);
+const changelogWall = createChangelogWall(scene, cubes);
 
 // --- Hidden 3D Play Button tucked between the cubes ---
 const playGeom = new THREE.CylinderGeometry(1.15, 1.15, 0.45, 3);
@@ -158,15 +169,49 @@ function enterSplitMenu() {
   menu3d.startSplit();
 }
 
+function enterChangelog() {
+  if (currentState !== STATE.IDLE) return;
+  currentState = STATE.CHANGELOG;
+  playMesh.visible = false;
+  isPlayHovered = false;
+  document.body.style.cursor = 'default';
+  uiLayer.classList.add('fly-out');
+  changelogHud.classList.remove('hidden');
+  changelogWall.startOpen();
+}
+
+function enterBossFight() {
+  if (currentState !== STATE.IDLE) return;
+  currentState = STATE.BOSS;
+  playMesh.visible = false;
+  isPlayHovered = false;
+  uiLayer.classList.add('fly-out');
+  activeBoss = createBossFight(scene, camera, cubes, {
+    arenaEl: bossArena,
+    hudEl: bossHud,
+    onWin: () => enterIdle(),
+    onLose: () => {
+      enterIdle();
+      playLowQualityRickroll();
+    },
+  });
+}
+
 function enterIdle() {
   if (activeGame) {
     activeGame.dispose(scene);
     activeGame = null;
   }
+  if (activeBoss) {
+    activeBoss.dispose();
+    activeBoss = null;
+  }
+  changelogWall.hide();
   currentState = STATE.IDLE;
   playMesh.visible = true;
   menuHud.classList.add('hidden');
   gameHud.classList.add('hidden');
+  changelogHud.classList.add('hidden');
   uiLayer.classList.remove('fly-out');
   camera.fov = 60;
   camera.updateProjectionMatrix();
@@ -216,6 +261,16 @@ function returnToMenuFromGame() {
 }
 
 // --- UI Events ---
+changelogBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  enterChangelog();
+});
+
+changelogBackBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  enterIdle();
+});
+
 backToHomeBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   enterIdle();
@@ -233,7 +288,9 @@ window.addEventListener('keydown', (e) => {
     } else if (
       currentState === STATE.MENU ||
       currentState === STATE.SPLITTING ||
-      currentState === STATE.LAUNCHING
+      currentState === STATE.LAUNCHING ||
+      currentState === STATE.CHANGELOG ||
+      currentState === STATE.BOSS
     ) {
       enterIdle();
     }
@@ -264,7 +321,52 @@ window.addEventListener('click', (e) => {
   }
 });
 
-// --- Title Clicker (21 Escalation Phrases + Rickroll) ---
+// --- Low-Quality GIF-style Rickroll Overlay ---
+const rrOverlay = document.getElementById('rickroll-overlay');
+const rrVideo = document.getElementById('rickroll-video');
+const rrClose = document.getElementById('rickroll-close');
+const rrCanvas = document.getElementById('rickroll-lq');
+const rrCtx = rrCanvas.getContext('2d');
+let rrTimer = null;
+
+function playLowQualityRickroll() {
+  rrOverlay.classList.add('active');
+  rrVideo.currentTime = 0;
+  rrVideo.muted = false;
+  rrVideo.play().catch(() => {
+    rrVideo.muted = true;
+    rrVideo.play();
+  });
+  if (rrTimer) clearInterval(rrTimer);
+  // 10fps chunky 120x90 draw = authentic low-quality GIF feel
+  rrTimer = setInterval(() => {
+    if (rrVideo.readyState >= 2) {
+      rrCtx.drawImage(rrVideo, 0, 0, rrCanvas.width, rrCanvas.height);
+    }
+  }, 100);
+}
+
+function stopRickroll() {
+  if (rrTimer) {
+    clearInterval(rrTimer);
+    rrTimer = null;
+  }
+  rrVideo.pause();
+  rrOverlay.classList.remove('active');
+}
+
+rrClose.addEventListener('click', (e) => {
+  e.stopPropagation();
+  stopRickroll();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && rrOverlay.classList.contains('active')) {
+    stopRickroll();
+  }
+});
+
+// --- Title Clicker (21 Escalation Phrases -> Bossfight) ---
 (function initClicker() {
   const introPhrases = [
     'ja echt mijn website',
@@ -291,38 +393,10 @@ window.addEventListener('click', (e) => {
   ];
 
   let clickCount = 0;
-  const rrOverlay = document.getElementById('rickroll-overlay');
-  const rrVideo = document.getElementById('rickroll-video');
-  const rrClose = document.getElementById('rickroll-close');
-
-  function playRickroll() {
-    rrOverlay.classList.add('active');
-    rrVideo.currentTime = 0;
-    rrVideo.muted = false;
-    rrVideo.play().catch(() => {
-      rrVideo.muted = true;
-      rrVideo.play();
-    });
-  }
-
-  function stopRickroll() {
-    rrVideo.pause();
-    rrOverlay.classList.remove('active');
-  }
-
-  rrClose.addEventListener('click', (e) => {
-    e.stopPropagation();
-    stopRickroll();
-  });
-
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && rrOverlay.classList.contains('active')) {
-      stopRickroll();
-    }
-  });
 
   titleEl.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (currentState !== STATE.IDLE) return;
     clickCount++;
 
     if (clickCount < introPhrases.length) {
@@ -330,7 +404,8 @@ window.addEventListener('click', (e) => {
     } else {
       clickCount = 0;
       titleEl.textContent = introPhrases[0];
-      playRickroll();
+      enterBossFight();
+      return;
     }
 
     titleEl.animate(
@@ -438,6 +513,16 @@ function animate() {
       pendingSlot = null;
       enterGame(slot);
     }
+  } else if (currentState === STATE.CHANGELOG) {
+    targetX += (mouseX - targetX) * camDamp;
+    targetY += (mouseY - targetY) * camDamp;
+    camera.position.x += (targetX * 4 - camera.position.x) * camDamp;
+    camera.position.y += (-targetY * 4 - camera.position.y) * camDamp;
+    camera.position.z += (22 - camera.position.z) * (1 - Math.exp(-4.5 * dt));
+    camera.lookAt(0, 0, 0);
+    changelogWall.update(dt, elapsedTime, pointerNdc);
+  } else if (currentState === STATE.BOSS && activeBoss) {
+    activeBoss.update(dt);
   } else if (currentState === STATE.PLAYING && activeGame) {
     activeGame.update(dt);
   }
