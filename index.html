@@ -174,6 +174,7 @@
       gap: 0.6rem;
       z-index: 20;
       pointer-events: auto;
+      cursor: pointer;
       animation: fadeScale 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.3s backwards;
     }
     .doorbell-icon {
@@ -469,6 +470,144 @@
     .hud-btn:active {
       transform: translateY(0) scale(0.95);
     }
+    body.door-zoom {
+      transform-origin: 94% 92%;
+      transition: transform 0.72s cubic-bezier(0.5, 0, 0.2, 1);
+      transform: scale(4.2);
+    }
+    #door-wipe {
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      pointer-events: none;
+      background: radial-gradient(circle at 92% 90%, #ffe0f0 0%, #ffb6d9 55%, #ff7eb9 100%);
+      opacity: 0;
+      transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #door-wipe.active {
+      opacity: 1;
+    }
+    #dating-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1.25rem 1.25rem 1.75rem;
+      background: radial-gradient(circle at 50% 35%, rgba(255, 182, 217, 0.14), rgba(255, 110, 175, 0.22));
+    }
+    #dating-overlay.active {
+      display: flex;
+      animation: fadeIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ddlc-top {
+      width: min(92vw, 760px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: auto;
+    }
+    .ddlc-affection {
+      background: rgba(255, 245, 250, 0.92);
+      color: #d63384;
+      border: 2.5px solid #ff85c0;
+      border-radius: 999px;
+      padding: 0.35rem 0.95rem;
+      font-weight: 800;
+      font-size: 0.9rem;
+      box-shadow: 0 6px 20px rgba(214, 51, 132, 0.25);
+    }
+    .ddlc-exit {
+      background: rgba(255, 245, 250, 0.9);
+      color: #6b2149;
+      border: 2px solid #ff85c0;
+      border-radius: 999px;
+      padding: 0.38rem 0.9rem;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+    }
+    .ddlc-exit:hover {
+      background: #ffe3f1;
+      transform: translateY(-2px);
+    }
+    .ddlc-choices {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      width: min(88vw, 520px);
+      pointer-events: auto;
+      margin-top: auto;
+      margin-bottom: 1rem;
+    }
+    .ddlc-choice-btn {
+      background: rgba(255, 244, 250, 0.95);
+      color: #5c1a3d;
+      border: 3px solid #ff85c0;
+      border-radius: 12px;
+      padding: 0.72rem 1.2rem;
+      font-size: 0.98rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(214, 51, 132, 0.22);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+      animation: fadeUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+    .ddlc-choice-btn:hover {
+      background: #ffd6eb;
+      border-color: #ff4d94;
+      transform: scale(1.025) translateY(-2px);
+    }
+    .ddlc-dialog {
+      position: relative;
+      width: min(92vw, 760px);
+      min-height: 132px;
+      background: rgba(255, 245, 251, 0.94);
+      border: 4px solid #ff85c0;
+      border-radius: 16px;
+      padding: 1.55rem 1.5rem 1.25rem;
+      color: #3d182d;
+      pointer-events: auto;
+      cursor: pointer;
+      box-shadow: 0 14px 40px rgba(158, 27, 92, 0.3);
+      transition: transform 0.15s ease;
+    }
+    .ddlc-dialog:active {
+      transform: scale(0.992);
+    }
+    .ddlc-name {
+      position: absolute;
+      top: -1.15rem;
+      left: 1.4rem;
+      background: #ff7eb9;
+      color: #ffffff;
+      border: 3px solid #ffffff;
+      border-radius: 999px;
+      padding: 0.22rem 1.1rem;
+      font-weight: 800;
+      font-size: 0.95rem;
+      letter-spacing: 0.02em;
+      box-shadow: 0 4px 14px rgba(255, 126, 185, 0.45);
+    }
+    .ddlc-text {
+      font-size: clamp(1rem, 2.2vw, 1.18rem);
+      font-weight: 600;
+      line-height: 1.55;
+      min-height: 3.2em;
+    }
+    .ddlc-hint {
+      text-align: right;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #d63384;
+      margin-top: 0.35rem;
+      animation: fadeIn 0.3s ease;
+    }
     @keyframes fadeIn {
       from { opacity: 0; }
       to { opacity: 1; }
@@ -507,6 +646,9 @@
     </div>
   </main>
 
+  <div id="door-wipe" aria-hidden="true"></div>
+  <div id="dating-overlay" aria-hidden="true"></div>
+
   <div id="boss-arena" aria-hidden="true"></div>
   <div id="boss-hud" class="hud-bar hidden"></div>
 
@@ -530,6 +672,6 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script type="module" src="js/main.js?v=4"></script>
+  <script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>

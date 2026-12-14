@@ -1,13 +1,13 @@
 const CHANGELOG_LINES = [
   { text: 'CHANGELOG // JADITISMIJNWEBSITE.NL', header: true },
-  { text: '14-12  Titel Bossfight + LQ Rickroll' },
+  { text: '14-12  Kubus Dating Sim (Deurbel!)' },
+  { text: '14-12  Omega Kubus Bossfight + LQ Rickroll' },
   { text: '14-12  3D Changelog Kubus-Muur' },
   { text: '14-12  Smooth CSS & Three.js Animaties' },
   { text: '09-12  Neon Racer 3D (3-Lap Circuit)' },
   { text: '08-12  Cube Arena 3D + Upgrade Menu' },
   { text: '07-12  Tetris 3D + 3D Block Score' },
   { text: '06-12  Hidden Play + Wall Flyer 3D' },
-  { text: '01-12  3D Voxel Menu & Zwevende Kubussen' },
 ];
 
 const COLS = 8;

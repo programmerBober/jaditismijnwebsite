@@ -1,7 +1,8 @@
 import { GAME_SLOTS } from './gameRegistry.js';
-import { createMenu3D } from './menu3d.js?v=4';
-import { createChangelogWall } from './changelogWall.js?v=4';
-import { createBossFight } from './bossFight.js?v=4';
+import { createMenu3D } from './menu3d.js?v=5';
+import { createChangelogWall } from './changelogWall.js?v=5';
+import { createBossFight } from './bossFight.js?v=5';
+import { createCubeDating, playDoorbellChime } from './cubeDating.js?v=5';
 
 const STATE = {
   IDLE: 'IDLE',
@@ -11,17 +12,23 @@ const STATE = {
   PLAYING: 'PLAYING',
   CHANGELOG: 'CHANGELOG',
   BOSS: 'BOSS',
+  DATING: 'DATING',
 };
 
 let currentState = STATE.IDLE;
 let activeGame = null;
 let activeBoss = null;
+let activeDating = null;
+let isDoorZooming = false;
 let pendingSlot = null;
 
 // --- DOM Elements ---
 const container = document.getElementById('canvas-container');
 const uiLayer = document.getElementById('ui-layer');
 const titleEl = document.getElementById('title');
+const doorGroup = document.querySelector('.door-group');
+const doorWipe = document.getElementById('door-wipe');
+const datingOverlay = document.getElementById('dating-overlay');
 const changelogBtn = document.getElementById('changelog-btn');
 const changelogHud = document.getElementById('changelog-hud');
 const changelogBackBtn = document.getElementById('changelog-back-btn');
@@ -203,6 +210,37 @@ function enterBossFight() {
   });
 }
 
+function enterCubeDating() {
+  if (currentState !== STATE.IDLE || isDoorZooming) return;
+  isDoorZooming = true;
+  playDoorbellChime();
+  document.body.classList.add('door-zoom');
+
+  setTimeout(() => {
+    doorWipe.classList.add('active');
+  }, 380);
+
+  setTimeout(() => {
+    currentState = STATE.DATING;
+    setPixelScale(Math.min(window.devicePixelRatio || 1, 1.5));
+    playMesh.visible = false;
+    isPlayHovered = false;
+    uiLayer.classList.add('fly-out');
+    document.body.classList.remove('door-zoom');
+    scene.fog.color.setHex(0x2b1224);
+
+    activeDating = createCubeDating(scene, camera, cubes, {
+      overlayEl: datingOverlay,
+      onExit: () => enterIdle(),
+    });
+
+    requestAnimationFrame(() => {
+      doorWipe.classList.remove('active');
+      isDoorZooming = false;
+    });
+  }, 780);
+}
+
 function enterIdle() {
   if (activeGame) {
     activeGame.dispose(scene);
@@ -212,6 +250,11 @@ function enterIdle() {
     activeBoss.dispose();
     activeBoss = null;
   }
+  if (activeDating) {
+    activeDating.dispose();
+    activeDating = null;
+  }
+  scene.fog.color.setHex(0x0d1117);
   changelogWall.hide();
   setPixelScale(0.32);
   currentState = STATE.IDLE;
@@ -268,6 +311,13 @@ function returnToMenuFromGame() {
 }
 
 // --- UI Events ---
+if (doorGroup) {
+  doorGroup.addEventListener('click', (e) => {
+    e.stopPropagation();
+    enterCubeDating();
+  });
+}
+
 changelogBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   enterChangelog();
@@ -297,7 +347,8 @@ window.addEventListener('keydown', (e) => {
       currentState === STATE.SPLITTING ||
       currentState === STATE.LAUNCHING ||
       currentState === STATE.CHANGELOG ||
-      currentState === STATE.BOSS
+      currentState === STATE.BOSS ||
+      currentState === STATE.DATING
     ) {
       enterIdle();
     }
@@ -530,6 +581,8 @@ function animate() {
     changelogWall.update(dt, elapsedTime, pointerNdc);
   } else if (currentState === STATE.BOSS && activeBoss) {
     activeBoss.update(dt);
+  } else if (currentState === STATE.DATING && activeDating) {
+    activeDating.update(dt, pointerNdc);
   } else if (currentState === STATE.PLAYING && activeGame) {
     activeGame.update(dt);
   }
