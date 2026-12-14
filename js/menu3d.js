@@ -75,10 +75,13 @@ export function createMenu3D(scene, sourceCubes) {
           mesh,
           slotIndex,
           startPos: new THREE.Vector3(),
+          startRot: new THREE.Euler(),
           targetPos,
           launchStartPos: new THREE.Vector3(),
+          launchStartRot: new THREE.Euler(),
           launchTargetPos: new THREE.Vector3(),
           phase: Math.random() * Math.PI * 2,
+          stagger: 0,
         });
       }
     }
@@ -99,14 +102,29 @@ export function createMenu3D(scene, sourceCubes) {
     addVoxelGlyph(String(s + 1), center.x, center.y, 0.74, slotMaterials[s], s);
   }
 
+  const interactiveMeshes = voxelCubes
+    .filter((v) => v.slotIndex >= 0)
+    .map((v) => v.mesh);
+
+  const COLOR_UNLOCKED = new THREE.Color(0xffffff);
+  const COLOR_LOCKED = new THREE.Color(0x8b949e);
+  const COLOR_HOVER_UNLOCKED = new THREE.Color(0x79c0ff);
+  const EMISSIVE_NONE = new THREE.Color(0x000000);
+  const EMISSIVE_UNLOCKED = new THREE.Color(0x1f6feb);
+  const EMISSIVE_LOCKED = new THREE.Color(0x21262d);
+
   let splitProgress = 0;
   let launchProgress = 0;
   let hoveredSlot = -1;
-  const SPLIT_DURATION = 0.85;
-  const LAUNCH_DURATION = 0.65;
+  const SPLIT_DURATION = 0.9;
+  const LAUNCH_DURATION = 0.7;
 
-  function easeOutCubic(t) {
-    return 1 - Math.pow(1 - t, 3);
+  function easeOutQuint(t) {
+    return 1 - Math.pow(1 - t, 5);
+  }
+
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
 
   return {
@@ -126,7 +144,9 @@ export function createMenu3D(scene, sourceCubes) {
         v.startPos.copy(parent.mesh.position);
         v.mesh.position.copy(v.startPos);
         v.mesh.scale.setScalar(1);
-        v.mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+        v.startRot.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+        v.mesh.rotation.copy(v.startRot);
+        v.stagger = (idx / voxelCubes.length) * 0.22;
       });
     },
 
@@ -135,7 +155,6 @@ export function createMenu3D(scene, sourceCubes) {
       menuGroup.visible = false;
       sourceCubes.forEach((c) => {
         c.mesh.visible = true;
-        c.mesh.scale.setScalar(1);
       });
     },
 
@@ -173,7 +192,9 @@ export function createMenu3D(scene, sourceCubes) {
 
         voxelCubes.forEach((v, idx) => {
           v.launchStartPos.copy(v.mesh.position);
+          v.launchStartRot.copy(v.mesh.rotation);
           v.launchStartScale = v.mesh.scale.clone();
+          v.stagger = (idx / voxelCubes.length) * 0.18;
           const t = wallTargets[idx % wallTargets.length];
           v.launchTargetPos.copy(t.pos);
           v.launchTargetScale = t.scale;
@@ -201,7 +222,9 @@ export function createMenu3D(scene, sourceCubes) {
 
         voxelCubes.forEach((v, idx) => {
           v.launchStartPos.copy(v.mesh.position);
+          v.launchStartRot.copy(v.mesh.rotation);
           v.launchStartScale = v.mesh.scale.clone();
+          v.stagger = (idx / voxelCubes.length) * 0.18;
           const t = wallTargets[idx % wallTargets.length];
           v.launchTargetPos.copy(t.pos);
           v.launchTargetScale = t.scale;
@@ -228,7 +251,9 @@ export function createMenu3D(scene, sourceCubes) {
 
         voxelCubes.forEach((v, idx) => {
           v.launchStartPos.copy(v.mesh.position);
+          v.launchStartRot.copy(v.mesh.rotation);
           v.launchStartScale = v.mesh.scale.clone();
+          v.stagger = (idx / voxelCubes.length) * 0.18;
           const t = wallTargets[idx % wallTargets.length];
           v.launchTargetPos.copy(t.pos);
           v.launchTargetScale = t.scale;
@@ -264,7 +289,9 @@ export function createMenu3D(scene, sourceCubes) {
 
       voxelCubes.forEach((v, idx) => {
         v.launchStartPos.copy(v.mesh.position);
+        v.launchStartRot.copy(v.mesh.rotation);
         v.launchStartScale = v.mesh.scale.clone();
+        v.stagger = (idx / voxelCubes.length) * 0.18;
         if (idx < wallTargets.length) {
           v.launchTargetPos.copy(wallTargets[idx].pos);
           v.launchTargetScale = wallTargets[idx].scale;
@@ -278,16 +305,15 @@ export function createMenu3D(scene, sourceCubes) {
 
     updateLaunch(dt) {
       launchProgress = Math.min(1, launchProgress + dt / LAUNCH_DURATION);
-      const eased = easeOutCubic(launchProgress);
 
       voxelCubes.forEach((v) => {
+        const localT = Math.max(0, Math.min(1, (launchProgress - v.stagger) / (1 - v.stagger)));
+        const eased = easeInOutCubic(localT);
         v.mesh.position.lerpVectors(v.launchStartPos, v.launchTargetPos, eased);
         v.mesh.scale.lerpVectors(v.launchStartScale, v.launchTargetScale, eased);
-        v.mesh.rotation.x *= 1 - eased * 0.35;
-        v.mesh.rotation.y *= 1 - eased * 0.35;
-        if (launchProgress >= 1) {
-          v.mesh.rotation.set(0, 0, 0);
-        }
+        v.mesh.rotation.x = v.launchStartRot.x * (1 - eased);
+        v.mesh.rotation.y = v.launchStartRot.y * (1 - eased);
+        v.mesh.rotation.z = v.launchStartRot.z * (1 - eased);
       });
 
       return launchProgress >= 1;
@@ -295,15 +321,14 @@ export function createMenu3D(scene, sourceCubes) {
 
     updateSplit(dt) {
       splitProgress = Math.min(1, splitProgress + dt / SPLIT_DURATION);
-      const eased = easeOutCubic(splitProgress);
 
       voxelCubes.forEach((v) => {
+        const localT = Math.max(0, Math.min(1, (splitProgress - v.stagger) / (1 - v.stagger)));
+        const eased = easeOutQuint(localT);
         v.mesh.position.lerpVectors(v.startPos, v.targetPos, eased);
-        v.mesh.rotation.x *= 1 - eased * 0.25;
-        v.mesh.rotation.y *= 1 - eased * 0.25;
-        if (splitProgress >= 1) {
-          v.mesh.rotation.set(0, 0, 0);
-        }
+        v.mesh.rotation.x = v.startRot.x * (1 - eased);
+        v.mesh.rotation.y = v.startRot.y * (1 - eased);
+        v.mesh.rotation.z = 0;
       });
 
       return splitProgress >= 1;
@@ -311,38 +336,37 @@ export function createMenu3D(scene, sourceCubes) {
 
     updateMenu(dt, elapsedTime, pointerNdc, raycaster, camera) {
       raycaster.setFromCamera(pointerNdc, camera);
-      const interactiveMeshes = voxelCubes
-        .filter((v) => v.slotIndex >= 0)
-        .map((v) => v.mesh);
       const hits = raycaster.intersectObjects(interactiveMeshes, false);
       hoveredSlot = hits.length > 0 ? hits[0].object.userData.slotIndex : -1;
+
+      const hoverDamp = 1 - Math.exp(-12 * dt);
 
       voxelCubes.forEach((v) => {
         const isTitle = v.slotIndex < 0;
         const isHovered = !isTitle && v.slotIndex === hoveredSlot;
         const targetScale = isHovered ? 1.24 : 1.0;
-        const nextScale = v.mesh.scale.x + (targetScale - v.mesh.scale.x) * Math.min(1, dt * 12);
-        v.mesh.scale.setScalar(nextScale);
+        v.mesh.scale.setScalar(v.mesh.scale.x + (targetScale - v.mesh.scale.x) * hoverDamp);
 
         const bob = Math.sin(elapsedTime * 2.4 + v.phase) * 0.08;
-        v.mesh.position.set(
-          v.targetPos.x,
-          v.targetPos.y + bob,
-          v.targetPos.z + (isHovered ? 1.4 : 0)
-        );
-        v.mesh.rotation.x = Math.sin(elapsedTime * 1.5 + v.phase) * 0.08;
-        v.mesh.rotation.y = Math.cos(elapsedTime * 1.5 + v.phase) * 0.08;
+        const targetZ = v.targetPos.z + (isHovered ? 1.4 : 0);
+        v.mesh.position.x = v.targetPos.x;
+        v.mesh.position.y = v.targetPos.y + bob;
+        v.mesh.position.z += (targetZ - v.mesh.position.z) * hoverDamp;
+        v.mesh.rotation.x += (Math.sin(elapsedTime * 1.5 + v.phase) * 0.08 - v.mesh.rotation.x) * hoverDamp;
+        v.mesh.rotation.y += (Math.cos(elapsedTime * 1.5 + v.phase) * 0.08 - v.mesh.rotation.y) * hoverDamp;
       });
 
       slotMaterials.forEach((mat, idx) => {
         const slot = GAME_SLOTS[idx];
-        if (idx === hoveredSlot) {
-          mat.color.setHex(slot.unlocked ? 0x79c0ff : 0x8b949e);
-          mat.emissive.setHex(slot.unlocked ? 0x1f6feb : 0x21262d);
-        } else {
-          mat.color.setHex(slot.unlocked ? 0xffffff : 0x8b949e);
-          mat.emissive.setHex(0x000000);
-        }
+        const isHovered = idx === hoveredSlot;
+        const targetColor = isHovered
+          ? (slot.unlocked ? COLOR_HOVER_UNLOCKED : COLOR_LOCKED)
+          : (slot.unlocked ? COLOR_UNLOCKED : COLOR_LOCKED);
+        const targetEmissive = isHovered
+          ? (slot.unlocked ? EMISSIVE_UNLOCKED : EMISSIVE_LOCKED)
+          : EMISSIVE_NONE;
+        mat.color.lerp(targetColor, hoverDamp);
+        mat.emissive.lerp(targetEmissive, hoverDamp);
       });
 
       return hoveredSlot;

@@ -28,7 +28,16 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x0d1117, 0.025);
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 0, 25);
+camera.position.set(0, 0, 34);
+let cameraZImpulse = 0;
+
+const CAM_MENU_POS = new THREE.Vector3(0, 0, 25);
+const CAM_TETRIS_POS = new THREE.Vector3(0, 0, 24);
+const CAM_TUNNEL_POS = new THREE.Vector3(0, 1.6, 5.0);
+const PLAY_COLOR_IDLE = new THREE.Color(0xd0d7de);
+const PLAY_COLOR_HOVER = new THREE.Color(0x79c0ff);
+const PLAY_EMISSIVE_IDLE = new THREE.Color(0x000000);
+const PLAY_EMISSIVE_HOVER = new THREE.Color(0x1f6feb);
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
 const pixelScale = 0.32;
@@ -161,10 +170,11 @@ function enterIdle() {
   uiLayer.classList.remove('fly-out');
   camera.fov = 60;
   camera.updateProjectionMatrix();
-  camera.position.set(0, 0, 25);
+  camera.position.set(targetX * 15, -targetY * 15, 31);
   camera.lookAt(0, 0, 0);
   cubes.forEach((c) => {
     c.mesh.position.set(c.baseX, c.baseY, c.baseZ);
+    c.mesh.scale.setScalar(0.01);
   });
   menu3d.resetToIdle();
   document.body.style.cursor = 'default';
@@ -196,16 +206,13 @@ function returnToMenuFromGame() {
     activeGame.dispose(scene);
     activeGame = null;
   }
-  currentState = STATE.MENU;
+  currentState = STATE.SPLITTING;
   gameHud.classList.add('hidden');
-  menuHud.classList.remove('hidden');
   camera.fov = 60;
   camera.updateProjectionMatrix();
-  camera.position.set(0, 0, 25);
+  camera.position.set(0, 0, 29);
   camera.lookAt(0, 0, 0);
   menu3d.startSplit();
-  // Snap immediately to 3x3 menu positions
-  menu3d.updateSplit(10);
 }
 
 // --- UI Events ---
@@ -241,6 +248,7 @@ window.addEventListener('click', (e) => {
       enterSplitMenu();
       return;
     }
+    cameraZImpulse = Math.min(cameraZImpulse + 1.0, 3.0);
     cubes.forEach((c) => {
       c.rotSpeedX += (Math.random() - 0.5) * 0.08;
       c.rotSpeedY += (Math.random() - 0.5) * 0.08;
@@ -325,6 +333,16 @@ window.addEventListener('click', (e) => {
       playRickroll();
     }
 
+    titleEl.animate(
+      [
+        { transform: 'scale(0.95) translateY(3px)', opacity: 0.7 },
+        { transform: 'scale(1.02) translateY(-1px)', opacity: 1, offset: 0.6 },
+        { transform: 'scale(1) translateY(0)', opacity: 1 },
+      ],
+      { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+
+    cameraZImpulse = Math.min(cameraZImpulse + 1.1, 3.2);
     cubes.forEach((c) => {
       c.rotSpeedX += (Math.random() - 0.5) * 0.1;
       c.rotSpeedY += (Math.random() - 0.5) * 0.1;
@@ -338,39 +356,47 @@ const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
+  const step = dt * 60;
   const elapsedTime = clock.elapsedTime;
+  const camDamp = 1 - Math.exp(-3.5 * dt);
 
   if (currentState === STATE.IDLE) {
-    targetX += (mouseX - targetX) * 0.05;
-    targetY += (mouseY - targetY) * 0.05;
-    camera.position.x = targetX * 15;
-    camera.position.y = -targetY * 15;
+    targetX += (mouseX - targetX) * camDamp;
+    targetY += (mouseY - targetY) * camDamp;
+    cameraZImpulse *= Math.exp(-5 * dt);
+    camera.position.x += (targetX * 15 - camera.position.x) * camDamp;
+    camera.position.y += (-targetY * 15 - camera.position.y) * camDamp;
+    camera.position.z += (25 - cameraZImpulse - camera.position.z) * (1 - Math.exp(-3.2 * dt));
     camera.lookAt(0, 0, 0);
 
+    const rotDecay = Math.pow(0.99, step);
+    const scaleDamp = 1 - Math.exp(-7 * dt);
     cubes.forEach((c) => {
-      c.mesh.rotation.x += c.rotSpeedX;
-      c.mesh.rotation.y += c.rotSpeedY;
-      c.mesh.rotation.z += c.rotSpeedZ;
-      c.rotSpeedX *= 0.99;
-      c.rotSpeedY *= 0.99;
+      c.mesh.rotation.x += c.rotSpeedX * step;
+      c.mesh.rotation.y += c.rotSpeedY * step;
+      c.mesh.rotation.z += c.rotSpeedZ * step;
+      c.rotSpeedX *= rotDecay;
+      c.rotSpeedY *= rotDecay;
       c.mesh.position.y =
         c.baseY + Math.sin(elapsedTime * c.floatSpeed * 1000 + c.floatOffset) * c.floatDist;
+      if (c.mesh.scale.x < 0.999) {
+        c.mesh.scale.setScalar(c.mesh.scale.x + (1 - c.mesh.scale.x) * scaleDamp);
+      }
     });
 
     // Raycast hidden 3D Play button between the cubes
     raycaster.setFromCamera(pointerNdc, camera);
     const playHits = raycaster.intersectObject(playMesh, false);
     isPlayHovered = playHits.length > 0;
+    const hoverDamp = 1 - Math.exp(-12 * dt);
     const targetPlayScale = isPlayHovered ? 1.25 : 1.0;
-    playMesh.scale.setScalar(
-      playMesh.scale.x + (targetPlayScale - playMesh.scale.x) * Math.min(1, dt * 12)
-    );
-    playMat.color.setHex(isPlayHovered ? 0x79c0ff : 0xd0d7de);
-    playMat.emissive.setHex(isPlayHovered ? 0x1f6feb : 0x000000);
+    playMesh.scale.setScalar(playMesh.scale.x + (targetPlayScale - playMesh.scale.x) * hoverDamp);
+    playMat.color.lerp(isPlayHovered ? PLAY_COLOR_HOVER : PLAY_COLOR_IDLE, hoverDamp);
+    playMat.emissive.lerp(isPlayHovered ? PLAY_EMISSIVE_HOVER : PLAY_EMISSIVE_IDLE, hoverDamp);
     playMesh.position.y = -5.8 + Math.sin(elapsedTime * 1.4) * 0.45;
     document.body.style.cursor = isPlayHovered ? 'pointer' : 'default';
   } else if (currentState === STATE.SPLITTING) {
-    camera.position.lerp(new THREE.Vector3(0, 0, 25), Math.min(1, dt * 6));
+    camera.position.lerp(CAM_MENU_POS, 1 - Math.exp(-6 * dt));
     camera.lookAt(0, 0, 0);
     const done = menu3d.updateSplit(dt);
     if (done) {
@@ -378,11 +404,11 @@ function animate() {
       menuHud.classList.remove('hidden');
     }
   } else if (currentState === STATE.MENU) {
-    targetX += (mouseX - targetX) * 0.05;
-    targetY += (mouseY - targetY) * 0.05;
-    camera.position.x = targetX * 5;
-    camera.position.y = -targetY * 5;
-    camera.position.z = 25;
+    targetX += (mouseX - targetX) * camDamp;
+    targetY += (mouseY - targetY) * camDamp;
+    camera.position.x += (targetX * 5 - camera.position.x) * camDamp;
+    camera.position.y += (-targetY * 5 - camera.position.y) * camDamp;
+    camera.position.z += (25 - camera.position.z) * camDamp;
     camera.lookAt(0, 0, 0);
 
     const hoveredIdx = menu3d.updateMenu(dt, elapsedTime, pointerNdc, raycaster, camera);
@@ -393,15 +419,16 @@ function animate() {
       document.body.style.cursor = 'default';
     }
   } else if (currentState === STATE.LAUNCHING) {
+    const launchDamp = 1 - Math.exp(-6 * dt);
     if (pendingSlot && pendingSlot.id === 'tetris-3d') {
-      camera.position.lerp(new THREE.Vector3(0, 0, 24), Math.min(1, dt * 6));
+      camera.position.lerp(CAM_TETRIS_POS, launchDamp);
       camera.lookAt(0, 0, 0);
-      camera.fov += (60 - camera.fov) * Math.min(1, dt * 6);
+      camera.fov += (60 - camera.fov) * launchDamp;
     } else {
       // Smoothly zoom camera & ramp FOV to 112 while menu blocks transform into tunnel
-      camera.position.lerp(new THREE.Vector3(0, 1.6, 5.0), Math.min(1, dt * 6));
+      camera.position.lerp(CAM_TUNNEL_POS, launchDamp);
       camera.lookAt(0, 0, -30);
-      camera.fov += (112 - camera.fov) * Math.min(1, dt * 6);
+      camera.fov += (112 - camera.fov) * launchDamp;
     }
     camera.updateProjectionMatrix();
 
