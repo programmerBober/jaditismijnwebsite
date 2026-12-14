@@ -1,7 +1,9 @@
-// Cute Web Audio SFX (ding-dong + DDLC-style voice blips)
+import { POEM_WORDS, STORY } from './datingScript.js?v=7';
+
+// Cute Web Audio SFX (ding-dong, DDLC blips, hearts, bass-boosted PLUH)
 function createDatingSfx() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return { dingDong() {}, blip() {}, heart() {}, close() {} };
+  if (!Ctx) return { dingDong() {}, blip() {}, heart() {}, pluh() {}, close() {} };
   let ctx = null;
 
   function ensure() {
@@ -40,7 +42,6 @@ function createDatingSfx() {
       note(880, 0.22, 'sine', 0.09, 0.09);
     },
     pluh() {
-      // Abrupt deep bass-boosted "PLUH" thud
       try {
         const c = ensure();
         const t = c.currentTime;
@@ -76,20 +77,18 @@ function createAnimeCubeFace() {
   function drawBlush(intensity, t) {
     if (intensity <= 0) return;
     const pulse = 0.85 + 0.15 * Math.sin(t * 6);
-    const alpha = Math.min(0.85, intensity * 0.28 * pulse);
+    const alpha = Math.min(0.88, intensity * 0.28 * pulse);
 
-    // Soft pink glow cheeks
     [118, 394].forEach((cx) => {
-      const grad = ctx.createRadialGradient(cx, 305, 8, cx, 305, 68);
+      const grad = ctx.createRadialGradient(cx, 305, 8, cx, 305, 70);
       grad.addColorStop(0, `rgba(255, 92, 168, ${alpha})`);
       grad.addColorStop(1, 'rgba(255, 92, 168, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(cx, 305, 68, 0, Math.PI * 2);
+      ctx.arc(cx, 305, 70, 0, Math.PI * 2);
       ctx.fill();
     });
 
-    // Classic anime //// blush lines
     ctx.strokeStyle = `rgba(255, 77, 148, ${Math.min(0.95, intensity * 0.32)})`;
     ctx.lineWidth = 7;
     ctx.lineCap = 'round';
@@ -106,7 +105,6 @@ function createAnimeCubeFace() {
 
   function drawEye(cx, cy, mood, blink) {
     if (blink || mood === 'happy') {
-      // Cute ^ ^ happy arc
       ctx.strokeStyle = '#2b1b2e';
       ctx.lineWidth = 14;
       ctx.lineCap = 'round';
@@ -117,13 +115,11 @@ function createAnimeCubeFace() {
     }
 
     const r = mood === 'surprised' ? 46 : 42;
-    // White sclera
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.ellipse(cx, cy, r * 0.9, r, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Big sparkly anime iris (pastel magenta-violet)
     const lookX = mood === 'blush' ? 10 : 0;
     const irisGrad = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
     irisGrad.addColorStop(0, '#59287a');
@@ -134,13 +130,11 @@ function createAnimeCubeFace() {
     ctx.ellipse(cx + lookX, cy + 4, r * 0.68, r * 0.78, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Pupil
     ctx.fillStyle = '#23112b';
     ctx.beginPath();
     ctx.ellipse(cx + lookX, cy + 6, r * 0.32, r * 0.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Anime sparkles
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(cx + lookX - 13, cy - 12, 12, 0, Math.PI * 2);
@@ -149,7 +143,6 @@ function createAnimeCubeFace() {
     ctx.arc(cx + lookX + 12, cy + 16, 6, 0, Math.PI * 2);
     ctx.fill();
 
-    // Upper eyelash
     ctx.strokeStyle = '#2b1b2e';
     ctx.lineWidth = 14;
     ctx.lineCap = 'round';
@@ -157,7 +150,6 @@ function createAnimeCubeFace() {
     ctx.arc(cx, cy + 4, r * 0.92, Math.PI * 1.08, Math.PI * 1.92);
     ctx.stroke();
 
-    // Eyebrows
     ctx.lineWidth = 8;
     ctx.beginPath();
     if (mood === 'tsundere') {
@@ -173,19 +165,19 @@ function createAnimeCubeFace() {
   }
 
   function draw(mood, blushLevel, t) {
-    // Soft warm cream-white cube face
     ctx.fillStyle = mood === 'glitch' ? '#2b1026' : '#fff5fa';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Subtle pastel frame
-    ctx.strokeStyle = '#ffd1e8';
+    ctx.strokeStyle = mood === 'glitch' ? '#ff2a85' : '#ffd1e8';
     ctx.lineWidth = 18;
     ctx.strokeRect(9, 9, 494, 494);
 
     if (mood === 'glitch') {
       ctx.fillStyle = '#ff7eb9';
-      ctx.font = '800 42px "Consolas", monospace';
-      ctx.fillText('ALLEEN KUBUS-CHAN', 44, 268);
+      ctx.font = '800 40px "Consolas", monospace';
+      const jx = (Math.random() - 0.5) * 10;
+      const jy = (Math.random() - 0.5) * 10;
+      ctx.fillText('ALLEEN KUBUS-CHAN', 48 + jx, 268 + jy);
       tex.needsUpdate = true;
       return;
     }
@@ -195,7 +187,6 @@ function createAnimeCubeFace() {
     drawEye(156, 224, mood, blink);
     drawEye(356, 224, mood, blink);
 
-    // Cute anime mouth
     ctx.strokeStyle = '#2b1b2e';
     ctx.lineWidth = 10;
     ctx.lineCap = 'round';
@@ -210,18 +201,15 @@ function createAnimeCubeFace() {
       ctx.quadraticCurveTo(256, 334, 280, 348);
       ctx.stroke();
     } else if (mood === 'blush') {
-      // Wavy shy 'w' mouth
       ctx.moveTo(228, 342);
       ctx.quadraticCurveTo(242, 356, 256, 342);
       ctx.quadraticCurveTo(270, 356, 284, 342);
       ctx.stroke();
     } else {
-      // Happy cute smile
       ctx.arc(256, 326, 26, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.stroke();
     }
 
-    // Surprise sweat drop
     if (mood === 'surprised' || blushLevel >= 3) {
       ctx.fillStyle = '#79c0ff';
       ctx.beginPath();
@@ -238,122 +226,15 @@ function createAnimeCubeFace() {
   return { tex, draw };
 }
 
-// Branching Meme-ified Doki Doki Story Script
-const STORY = {
-  start: {
-    mood: 'surprised',
-    blush: 2,
-    hop: true,
-    text: 'H-HÈ?! E-er staat ECHT iemand aan mijn deur?! *PLUH*',
-    sfx: 'pluh',
-    next: 'intro2',
-  },
-  intro2: {
-    mood: 'blush',
-    blush: 3,
-    text: 'W-wacht even! Ik had lowkirkenuinely niemand verwacht... mijn 90-graden hoeken zitten nog helemaal door de war! ////',
-    next: 'intro3',
-  },
-  intro3: {
-    mood: 'blush',
-    blush: 3,
-    text: 'K-kom anders maar binnen... ik heb net een romantisch liedje opgezet. "i think oliver tree wrote that song like maybe we meet at a bar we drive a funky uhhhh..."',
-    choices: [
-      { label: 'On kirk I love you 😳', delta: 2, next: 'r1_kirk' },
-      { label: 'Dat is Janet Jackson maar isg, je hoeken zijn scherp', delta: 1, next: 'r1_sharp' },
-      { label: 'PLUH.', delta: -1, next: 'r1_pluh' },
-    ],
-  },
-  r1_kirk: {
-    mood: 'blush',
-    blush: 5,
-    hop: true,
-    text: 'W-WAT?! ON KIRK?! *bloost zo hard dat haar vertices smelten* J-je kan dat toch niet zomaar bij de voordeur zeggen!! ////',
-    next: 'r2_ask',
-  },
-  r1_sharp: {
-    mood: 'happy',
-    blush: 3,
-    hop: true,
-    text: 'N-nee hoor dat was 100% Oliver Tree!! ...m-maar dankjewel voor mijn hoeken, ik heb ze vanochtend gepoetst! ////',
-    next: 'r2_ask',
-  },
-  r1_pluh: {
-    mood: 'tsundere',
-    blush: 2,
-    sfx: 'pluh',
-    text: 'BRO ZEG NIET ZOMAAR "PLUH" TEGEN MIJ!! Hmph... *kijkt stiekem toch weg met rode wangen* ...k-kom maar verder.',
-    next: 'r2_ask',
-  },
-  r2_ask: {
-    mood: 'blush',
-    blush: 3,
-    text: 'E-ehm... nu je hier toch bent... wil je mijn gedicht horen? Ik heb er lowkirkenuinely de hele nacht aan gezeten...',
-    choices: [
-      { label: 'Ja lees maar voor (ik luister fr fr) ♥', delta: 2, next: 'r2_poem' },
-      { label: 'Samen in een funky uhhhh rijden op 60 FPS?', delta: 1, next: 'r2_funky' },
-      { label: 'PLUH (skip dialoog)', delta: -1, next: 'r2_ddlc' },
-    ],
-  },
-  r2_poem: {
-    mood: 'happy',
-    blush: 4,
-    hop: true,
-    text: '"Zes vlakken wit, maar mijn hart doet *PLUH*... elke keer als jouw cursor langs mijn deur zweeft." ...O-OKÉ STOP MET KIJKEN!! ////',
-    sfx: 'pluh',
-    next: 'r3_ask',
-  },
-  r2_funky: {
-    mood: 'blush',
-    blush: 4,
-    hop: true,
-    text: 'I-in een funky uhhhh?! M-maar dan raken onze kubus-zijkanten elkaar misschien per ongeluk aan...! *hartslag 240 BPM* ////',
-    next: 'r3_ask',
-  },
-  r2_ddlc: {
-    mood: 'glitch',
-    blush: 1,
-    sfx: 'pluh',
-    text: 'A-alleen Kubus-chan. ...grapje!! Haha, je had je gezicht moeten zien! (maar lowkirkenuinely ga niet weg oké?)',
-    next: 'r3_ask',
-  },
-  r3_ask: {
-    mood: 'blush',
-    blush: 4,
-    text: 'E-ehm... voordat je weer teruggaat naar de andere kubussen... moet ik je iets vragen... *bloost maximaal* ////',
-    choices: [
-      { label: 'Lowkirkenuinely, on kirk I love you Kubus-chan ♥', delta: 2, next: 'end_check' },
-      { label: 'We meet at a bar, we drive a funky uhhhh morgen?', delta: 1, next: 'end_check' },
-      { label: 'PLUH (ik moet huiswerk maken)', delta: -2, next: 'end_check' },
-    ],
-  },
-  end_love: {
-    mood: 'happy',
-    blush: 5,
-    hop: true,
-    text: 'ON KIRK IK HOU OOK VAN JOU!! ♥♥♥ Voor altijd 90 graden samen in een funky uhhhh!! [TRUE PLUH ENDING ♥]',
-    end: true,
-  },
-  end_tsun: {
-    mood: 'tsundere',
-    blush: 4,
-    hop: true,
-    text: 'H-hmph! Het is lowkirkenuinely niet alsof ik ga wachten tot je weer aanbelt ofzo... m-maar bel volgende keer wel weer aan! //// [TSUNDERE ENDING]',
-    end: true,
-  },
-  end_cold: {
-    mood: 'tsundere',
-    blush: 2,
-    sfx: 'pluh',
-    text: 'PLUH!! Ga je huiswerk maar maken dan, b-baka! *doet deur dicht maar kijkt nog door het kiertje* [PLUH HUISWERK ENDING]',
-    end: true,
-  },
-};
-
 export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit }) {
   const sfx = createDatingSfx();
+  const startTime = performance.now();
+
   let affection = 0;
-  let currentNodeId = 'start';
+  let poemScore = 0;
+  let heartsCaught = 0;
+  let currentNodeId = 'act1_1';
+  let currentAct = 'ACT 1 — DE VOORDEUR';
   let fullText = '';
   let shownChars = 0;
   let typeTimer = 0;
@@ -362,8 +243,8 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
   let hopY = 0;
   let mood = 'surprised';
   let blushLevel = 2;
+  let activeMinigame = null;
 
-  // Hide idle cubes
   sourceCubes.forEach((c) => {
     c.mesh.visible = false;
   });
@@ -385,7 +266,7 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
   const bodyMesh = new THREE.Mesh(bodyGeom, [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]);
   charGroup.add(bodyMesh);
 
-  // Cute pink 3D ribbon bow on top of Kubus-chan's head!
+  // Cute pink 3D ribbon bow on top
   const bowGeom = new THREE.BoxGeometry(1.5, 0.85, 0.55);
   const bowCenterGeom = new THREE.BoxGeometry(0.65, 0.65, 0.7);
   const bowMat = new THREE.MeshStandardMaterial({
@@ -404,7 +285,7 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
   bowMid.position.set(0, 3.1, 0.85);
   charGroup.add(bowLeft, bowRight, bowMid);
 
-  // Floating 3D pink mini-cubes (blush hearts!)
+  // Floating pastel pink mini-cubes
   const heartGeom = new THREE.BoxGeometry(0.55, 0.55, 0.55);
   const heartMat = new THREE.MeshStandardMaterial({
     color: 0xff7eb9,
@@ -412,7 +293,7 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
     flatShading: true,
   });
   const floaters = [];
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 16; i++) {
     const m = new THREE.Mesh(heartGeom, heartMat);
     scene.add(m);
     floaters.push({
@@ -428,9 +309,13 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
   // --- DDLC Visual Novel DOM ---
   overlayEl.innerHTML = `
     <div class="ddlc-top">
-      <span class="ddlc-affection" id="ddlc-affection">♥ BLOOS: 2</span>
+      <div class="ddlc-top-left">
+        <span class="ddlc-affection" id="ddlc-affection">♥♥ BLOOS: 2</span>
+        <span class="ddlc-act" id="ddlc-act">ACT 1 — DE VOORDEUR</span>
+      </div>
       <button type="button" class="ddlc-exit" id="ddlc-exit">← Deur uit</button>
     </div>
+    <div class="ddlc-stage" id="ddlc-stage"></div>
     <div class="ddlc-choices" id="ddlc-choices"></div>
     <div class="ddlc-dialog" id="ddlc-dialog">
       <div class="ddlc-name">Kubus-chan</div>
@@ -441,33 +326,241 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
   overlayEl.classList.add('active');
 
   const affEl = overlayEl.querySelector('#ddlc-affection');
+  const actEl = overlayEl.querySelector('#ddlc-act');
   const exitBtn = overlayEl.querySelector('#ddlc-exit');
+  const stageEl = overlayEl.querySelector('#ddlc-stage');
   const choicesEl = overlayEl.querySelector('#ddlc-choices');
   const dialogEl = overlayEl.querySelector('#ddlc-dialog');
   const textEl = overlayEl.querySelector('#ddlc-text');
   const hintEl = overlayEl.querySelector('#ddlc-hint');
 
-  function updateAffectionUi() {
+  function updateTopUi() {
     affEl.textContent = `${'♥'.repeat(Math.max(1, Math.min(5, blushLevel)))} BLOOS: ${blushLevel}`;
+    actEl.textContent = currentAct;
   }
 
-  function showNode(id) {
-    if (id === 'end_check') {
-      id = affection >= 4 ? 'end_love' : affection >= 1 ? 'end_tsun' : 'end_cold';
+  // --- Minigame 1: Doki Doki Poem Writing ---
+  function startPoemMinigame(totalWords, nextNodeId) {
+    let picked = 0;
+    let roundScore = 0;
+    const chosenWords = [];
+    dialogEl.style.display = 'none';
+    choicesEl.innerHTML = '';
+
+    function renderGrid() {
+      const sample = [...POEM_WORDS].sort(() => Math.random() - 0.5).slice(0, 9);
+      stageEl.innerHTML = `
+        <div class="ddlc-poem-card">
+          <div class="ddlc-poem-head">
+            <span>SCHRIJF JE GEDICHT (${picked}/${totalWords})</span>
+            <span>${chosenWords.slice(-3).join(' • ')}</span>
+          </div>
+          <div class="ddlc-poem-grid"></div>
+        </div>
+      `;
+      const grid = stageEl.querySelector('.ddlc-poem-grid');
+      sample.forEach((item) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ddlc-poem-word';
+        btn.textContent = item.word;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          picked++;
+          roundScore += item.pts;
+          poemScore += item.pts;
+          chosenWords.push(item.word);
+          if (item.pts > 0) {
+            affection += 1;
+            blushLevel = Math.min(5, blushLevel + 1);
+            mood = item.pts >= 2 ? 'happy' : 'blush';
+            hopVel = 6.2;
+            sfx.heart();
+          } else {
+            mood = 'tsundere';
+            sfx.pluh();
+          }
+          updateTopUi();
+
+          if (picked >= totalWords) {
+            stageEl.innerHTML = '';
+            dialogEl.style.display = '';
+            activeMinigame = null;
+            showNode(nextNodeId, { roundScore });
+          } else {
+            renderGrid();
+          }
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    activeMinigame = { type: 'poem' };
+    renderGrid();
+  }
+
+  // --- Minigame 2: Bloos-Hartjes Vangen ---
+  function startHeartsMinigame(duration, nextNodeId) {
+    let timeLeft = duration;
+    let spawnTimer = 0.25;
+    let roundCaught = 0;
+    const items = [];
+
+    dialogEl.style.display = 'none';
+    choicesEl.innerHTML = '';
+    stageEl.innerHTML = `
+      <div class="ddlc-hearts-arena" id="ddlc-hearts-arena">
+        <div class="ddlc-hearts-hud" id="ddlc-hearts-hud">♥ GEVANGEN: 0 | TIJD: ${duration}s</div>
+      </div>
+    `;
+    const arena = stageEl.querySelector('#ddlc-hearts-arena');
+    const hud = stageEl.querySelector('#ddlc-hearts-hud');
+
+    function spawnItem() {
+      const isBomb = Math.random() < 0.28;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = isBomb ? 'ddlc-drop bomb' : 'ddlc-drop heart';
+      el.textContent = isBomb ? (Math.random() < 0.5 ? 'PLUH' : 'HUISWERK') : '♥';
+      const x = 10 + Math.random() * 80;
+      const item = { el, x, y: -8, vy: 28 + Math.random() * 24, isBomb, dead: false };
+      el.style.left = `${x}%`;
+      el.style.top = `${item.y}%`;
+
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (item.dead) return;
+        item.dead = true;
+        el.remove();
+        if (isBomb) {
+          roundCaught = Math.max(0, roundCaught - 2);
+          mood = 'tsundere';
+          sfx.pluh();
+        } else {
+          roundCaught++;
+          heartsCaught++;
+          affection += 0.5;
+          blushLevel = Math.min(5, blushLevel + 1);
+          mood = 'happy';
+          hopVel = 5.5;
+          sfx.heart();
+        }
+        updateTopUi();
+      });
+
+      arena.appendChild(el);
+      items.push(item);
+    }
+
+    activeMinigame = {
+      type: 'hearts',
+      update(dt) {
+        timeLeft -= dt;
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnItem();
+          spawnTimer = 0.42;
+        }
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i];
+          if (it.dead) {
+            items.splice(i, 1);
+            continue;
+          }
+          it.y += it.vy * dt;
+          it.el.style.top = `${it.y}%`;
+          if (it.y > 105) {
+            it.el.remove();
+            items.splice(i, 1);
+          }
+        }
+        hud.textContent = `♥ GEVANGEN: ${roundCaught} | TIJD: ${Math.max(0, Math.ceil(timeLeft))}s`;
+        if (timeLeft <= 0) {
+          items.forEach((it) => it.el.remove());
+          stageEl.innerHTML = '';
+          dialogEl.style.display = '';
+          activeMinigame = null;
+          showNode(nextNodeId, { roundCaught });
+        }
+      },
+    };
+  }
+
+  function showEndingSummary(title) {
+    const mins = Math.floor((performance.now() - startTime) / 60000);
+    const secs = Math.floor(((performance.now() - startTime) % 60000) / 1000);
+    dialogEl.style.display = 'none';
+    choicesEl.innerHTML = '';
+    stageEl.innerHTML = `
+      <div class="ddlc-end-card">
+        <div class="ddlc-end-title">${title}</div>
+        <div class="ddlc-end-stats">
+          <div>♥ Affection: <b>${Math.round(affection)}</b></div>
+          <div>📝 Gedicht-score: <b>${poemScore}</b></div>
+          <div>💗 Hartjes gevangen: <b>${heartsCaught}</b></div>
+          <div>⏱ Speeltijd: <b>${mins}m ${secs}s</b></div>
+        </div>
+        <div class="ddlc-end-actions">
+          <button type="button" class="ddlc-choice-btn" id="ddlc-replay">Opnieuw spelen ♥</button>
+          <button type="button" class="ddlc-choice-btn" id="ddlc-leave">← Terug naar website</button>
+        </div>
+      </div>
+    `;
+    stageEl.querySelector('#ddlc-replay').addEventListener('click', (e) => {
+      e.stopPropagation();
+      affection = 0;
+      poemScore = 0;
+      heartsCaught = 0;
+      stageEl.innerHTML = '';
+      dialogEl.style.display = '';
+      scene.fog.color.setHex(0x2b1224);
+      showNode('act1_1');
+    });
+    stageEl.querySelector('#ddlc-leave').addEventListener('click', (e) => {
+      e.stopPropagation();
+      onExit();
+    });
+  }
+
+  function showNode(id, meta = {}) {
+    if (id === 'end_check_love') {
+      id = affection >= 6 ? 'end_love_1' : 'end_tsun';
     }
     currentNodeId = id;
     const node = STORY[id];
+    if (!node) return;
+
+    if (node.act) currentAct = node.act;
+    if (node.fog) scene.fog.color.setHex(node.fog);
     mood = node.mood;
     blushLevel = node.blush;
     if (node.hop) hopVel = 6.5;
     if (node.sfx === 'pluh') sfx.pluh();
-    fullText = node.text;
+
+    if (node.dynamicPoemReaction) {
+      const s = meta.roundScore ?? 0;
+      fullText =
+        s >= 8
+          ? 'W-WACHT... DIT GEDICHT IS ZO LIEF!! *bloost op 1000% capaciteit* On kirk ik bewaar dit voor altijd in mijn RAM!! ////'
+          : s >= 3
+            ? 'Ooh!! Best een schattig gedicht eigenlijk! Mijn 90-graden hoeken worden er helemaal warm van... ////'
+            : 'BRO... je koos letterlijk alleen maar "PLUH" en "huiswerk"?! ...oké ik moest een beetje lachen, b-baka.';
+    } else if (node.dynamicHeartReaction) {
+      const c = meta.roundCaught ?? 0;
+      fullText =
+        c >= 10
+          ? `WOAH ${c} HARTJES GEVANGEN?! Jij bent echt snel met je muis... m-mijn kamer is gered! Dankjewel!! ♥♥♥`
+          : `Je hebt ${c} hartjes gevangen! Gelukkig zijn mijn shaders niet ontploft... *bloost opgelucht* ////`;
+    } else {
+      fullText = node.text;
+    }
+
     shownChars = 0;
     typeTimer = 0;
     textEl.textContent = '';
     choicesEl.innerHTML = '';
     hintEl.style.visibility = 'hidden';
-    updateAffectionUi();
+    updateTopUi();
   }
 
   function renderChoices(choices) {
@@ -481,6 +574,7 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
         e.stopPropagation();
         affection += c.delta;
         if (c.delta > 0) sfx.heart();
+        else if (c.delta < 0) sfx.pluh();
         showNode(c.next);
       });
       choicesEl.appendChild(btn);
@@ -489,6 +583,7 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
 
   function advanceDialog(e) {
     if (e) e.stopPropagation();
+    if (activeMinigame) return;
     const node = STORY[currentNodeId];
     if (!node) return;
 
@@ -501,8 +596,16 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
     }
 
     if (node.choices) return;
+    if (node.minigame) {
+      if (node.minigame.type === 'poem') {
+        startPoemMinigame(node.minigame.count, node.minigame.next);
+      } else if (node.minigame.type === 'hearts') {
+        startHeartsMinigame(node.minigame.duration, node.minigame.next);
+      }
+      return;
+    }
     if (node.end) {
-      onExit();
+      showEndingSummary(node.endingTitle || 'ENDING BEHAALD ♥');
       return;
     }
     if (node.next) showNode(node.next);
@@ -514,18 +617,16 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
     onExit();
   });
 
-  showNode('start');
+  showNode('act1_1');
   const camTarget = new THREE.Vector3(0, 0.8, 17.5);
 
   return {
     update(dt, pointerNdc) {
       elapsed += dt;
 
-      // Smooth camera zoom-in on Kubus-chan
       camera.position.lerp(camTarget, 1 - Math.exp(-5 * dt));
       camera.lookAt(0, 1.2, 0);
 
-      // Cute entrance + excited hop physics
       const s = charGroup.scale.x + (1 - charGroup.scale.x) * (1 - Math.exp(-8 * dt));
       charGroup.scale.setScalar(s);
 
@@ -546,7 +647,6 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
 
       face.draw(mood, blushLevel, elapsed);
 
-      // Floating pastel pink cubes rising gently
       floaters.forEach((f) => {
         f.y += f.speed * dt;
         if (f.y > 9) f.y = -9;
@@ -555,11 +655,15 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
         f.mesh.rotation.y += dt * 1.4;
       });
 
-      // Typewriter dialogue
+      if (activeMinigame && activeMinigame.update) {
+        activeMinigame.update(dt);
+        return;
+      }
+
       const node = STORY[currentNodeId];
       if (node && shownChars < fullText.length) {
         typeTimer += dt;
-        const speed = 0.024;
+        const speed = 0.025;
         while (typeTimer >= speed && shownChars < fullText.length) {
           typeTimer -= speed;
           shownChars++;
@@ -569,7 +673,11 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
         if (shownChars >= fullText.length) {
           if (node.choices) renderChoices(node.choices);
           else {
-            hintEl.textContent = node.end ? 'klik om terug te gaan ♥' : 'klik om door te gaan ▼';
+            hintEl.textContent = node.minigame
+              ? 'klik om minigame te starten ★'
+              : node.end
+                ? 'klik voor samenvatting ♥'
+                : 'klik om door te gaan ▼';
             hintEl.style.visibility = 'visible';
           }
         }
