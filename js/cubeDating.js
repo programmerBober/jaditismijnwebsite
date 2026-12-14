@@ -39,6 +39,24 @@ function createDatingSfx() {
       note(587.33, 0.12, 'sine', 0.08, 0);
       note(880, 0.22, 'sine', 0.09, 0.09);
     },
+    pluh() {
+      // Abrupt deep bass-boosted "PLUH" thud
+      try {
+        const c = ensure();
+        const t = c.currentTime;
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(165, t);
+        osc.frequency.exponentialRampToValueAtTime(52, t + 0.18);
+        g.gain.setValueAtTime(0.24, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        osc.connect(g);
+        g.connect(c.destination);
+        osc.start(t);
+        osc.stop(t + 0.23);
+      } catch {}
+    },
     close() {
       if (ctx) ctx.close().catch(() => {});
     },
@@ -220,109 +238,114 @@ function createAnimeCubeFace() {
   return { tex, draw };
 }
 
-// Branching Doki Doki Story Script
+// Branching Meme-ified Doki Doki Story Script
 const STORY = {
   start: {
     mood: 'surprised',
     blush: 2,
     hop: true,
-    text: 'H-HÈ?! E-er staat ECHT iemand aan mijn deur?!',
+    text: 'H-HÈ?! E-er staat ECHT iemand aan mijn deur?! *PLUH*',
+    sfx: 'pluh',
     next: 'intro2',
   },
   intro2: {
     mood: 'blush',
     blush: 3,
-    text: 'W-wacht even! Ik had helemaal niemand verwacht... mijn 90-graden hoeken zitten nog helemaal door de war! ////',
+    text: 'W-wacht even! Ik had lowkirkenuinely niemand verwacht... mijn 90-graden hoeken zitten nog helemaal door de war! ////',
     next: 'intro3',
   },
   intro3: {
     mood: 'blush',
-    blush: 2,
-    text: 'K-kom anders maar binnen... Wat brengt jou eigenlijk helemaal naar mijn hoek van de website?',
+    blush: 3,
+    text: 'K-kom anders maar binnen... ik heb net een romantisch liedje opgezet. "i think oliver tree wrote that song like maybe we meet at a bar we drive a funky uhhhh..."',
     choices: [
-      { label: 'Ik zag je deur en ik wilde jou ontmoeten 😳', delta: 2, next: 'r1_sweet' },
-      { label: 'Je hoeken zien er echt heel scherp uit vandaag', delta: 1, next: 'r1_sharp' },
-      { label: 'Ik zocht eigenlijk gewoon gratis wifi', delta: -1, next: 'r1_wifi' },
+      { label: 'On kirk I love you 😳', delta: 2, next: 'r1_kirk' },
+      { label: 'Dat is Janet Jackson maar isg, je hoeken zijn scherp', delta: 1, next: 'r1_sharp' },
+      { label: 'PLUH.', delta: -1, next: 'r1_pluh' },
     ],
   },
-  r1_sweet: {
+  r1_kirk: {
     mood: 'blush',
-    blush: 4,
+    blush: 5,
     hop: true,
-    text: 'W-WAT?! M-mij ontmoeten?! *bloost extreem hard* J-je kan dat toch niet zomaar zeggen bij de voordeur!!',
+    text: 'W-WAT?! ON KIRK?! *bloost zo hard dat haar vertices smelten* J-je kan dat toch niet zomaar bij de voordeur zeggen!! ////',
     next: 'r2_ask',
   },
   r1_sharp: {
     mood: 'happy',
     blush: 3,
     hop: true,
-    text: 'E-echt waar?! Ik heb mijn facetten vanochtend nog zelf gepoetst... d-dankjewel! ////',
+    text: 'N-nee hoor dat was 100% Oliver Tree!! ...m-maar dankjewel voor mijn hoeken, ik heb ze vanochtend gepoetst! ////',
     next: 'r2_ask',
   },
-  r1_wifi: {
+  r1_pluh: {
     mood: 'tsundere',
     blush: 2,
-    text: 'W-WIFI?! Je belt bij me aan alleen voor mijn router?! Hmph... n-nou ja, je bent er nu toch al...',
+    sfx: 'pluh',
+    text: 'BRO ZEG NIET ZOMAAR "PLUH" TEGEN MIJ!! Hmph... *kijkt stiekem toch weg met rode wangen* ...k-kom maar verder.',
     next: 'r2_ask',
   },
   r2_ask: {
     mood: 'blush',
     blush: 3,
-    text: 'E-ehm... nu je hier toch bent... wil je misschien iets samen doen? Ik heb een gedicht geschreven over kubussen...',
+    text: 'E-ehm... nu je hier toch bent... wil je mijn gedicht horen? Ik heb er lowkirkenuinely de hele nacht aan gezeten...',
     choices: [
-      { label: 'Ik wil je gedicht heel graag lezen ♥', delta: 2, next: 'r2_poem' },
-      { label: 'Laten we samen zweven op 60 FPS', delta: 1, next: 'r2_float' },
-      { label: 'Is dit een Doki Doki valstrik?', delta: -1, next: 'r2_ddlc' },
+      { label: 'Ja lees maar voor (ik luister fr fr) ♥', delta: 2, next: 'r2_poem' },
+      { label: 'Samen in een funky uhhhh rijden op 60 FPS?', delta: 1, next: 'r2_funky' },
+      { label: 'PLUH (skip dialoog)', delta: -1, next: 'r2_ddlc' },
     ],
   },
   r2_poem: {
     mood: 'happy',
     blush: 4,
     hop: true,
-    text: '"Zes vlakken wit, maar mijn hart wordt roze... telkens als jouw cursor langs mijn deur zweeft." ...O-oké stop met kijken!! ////',
+    text: '"Zes vlakken wit, maar mijn hart doet *PLUH*... elke keer als jouw cursor langs mijn deur zweeft." ...O-OKÉ STOP MET KIJKEN!! ////',
+    sfx: 'pluh',
     next: 'r3_ask',
   },
-  r2_float: {
+  r2_funky: {
     mood: 'blush',
     blush: 4,
     hop: true,
-    text: 'S-samen zweven?! M-maar dan raken onze zijkanten elkaar misschien per ongeluk aan...! *hartslag 200 BPM*',
+    text: 'I-in een funky uhhhh?! M-maar dan raken onze kubus-zijkanten elkaar misschien per ongeluk aan...! *hartslag 240 BPM* ////',
     next: 'r3_ask',
   },
   r2_ddlc: {
     mood: 'glitch',
     blush: 1,
-    text: 'A-alleen Kubus-chan. ...grapje!! Haha, je had je gezicht moeten zien! (maar ga niet weg oké?)',
+    sfx: 'pluh',
+    text: 'A-alleen Kubus-chan. ...grapje!! Haha, je had je gezicht moeten zien! (maar lowkirkenuinely ga niet weg oké?)',
     next: 'r3_ask',
   },
   r3_ask: {
     mood: 'blush',
     blush: 4,
-    text: 'E-ehm... voordat je weer teruggaat naar de andere kubussen... mag ik je één ding vragen? ////',
+    text: 'E-ehm... voordat je weer teruggaat naar de andere kubussen... moet ik je iets vragen... *bloost maximaal* ////',
     choices: [
-      { label: 'Jij bent mijn favoriete kubus op deze hele site ♥', delta: 2, next: 'end_check' },
-      { label: 'Ik kom zeker nog een keer aanbellen!', delta: 1, next: 'end_check' },
-      { label: 'Sorry, ik moet huiswerk maken', delta: -2, next: 'end_check' },
+      { label: 'Lowkirkenuinely, on kirk I love you Kubus-chan ♥', delta: 2, next: 'end_check' },
+      { label: 'We meet at a bar, we drive a funky uhhhh morgen?', delta: 1, next: 'end_check' },
+      { label: 'PLUH (ik moet huiswerk maken)', delta: -2, next: 'end_check' },
     ],
   },
   end_love: {
     mood: 'happy',
     blush: 5,
     hop: true,
-    text: 'E-ECHT WAAR?! ♥♥♥ Dan beloof ik dat ik voor altijd 90 graden voor jou blijf!! [TRUE KUBUS ENDING ♥]',
+    text: 'ON KIRK IK HOU OOK VAN JOU!! ♥♥♥ Voor altijd 90 graden samen in een funky uhhhh!! [TRUE PLUH ENDING ♥]',
     end: true,
   },
   end_tsun: {
     mood: 'tsundere',
     blush: 4,
     hop: true,
-    text: 'H-hmph! Het is niet alsof ik ga wachten tot je weer aanbelt ofzo... m-maar druk volgende keer wel 2 keer op de bel! //// [TSUNDERE ENDING]',
+    text: 'H-hmph! Het is lowkirkenuinely niet alsof ik ga wachten tot je weer aanbelt ofzo... m-maar bel volgende keer wel weer aan! //// [TSUNDERE ENDING]',
     end: true,
   },
   end_cold: {
     mood: 'tsundere',
     blush: 2,
-    text: 'G-ga je huiswerk maar maken dan! B-baka! *doet langzaam de deur weer dicht... maar kijkt nog door het kiertje* [HUISWERK ENDING]',
+    sfx: 'pluh',
+    text: 'PLUH!! Ga je huiswerk maar maken dan, b-baka! *doet deur dicht maar kijkt nog door het kiertje* [PLUH HUISWERK ENDING]',
     end: true,
   },
 };
@@ -437,6 +460,7 @@ export function createCubeDating(scene, camera, sourceCubes, { overlayEl, onExit
     mood = node.mood;
     blushLevel = node.blush;
     if (node.hop) hopVel = 6.5;
+    if (node.sfx === 'pluh') sfx.pluh();
     fullText = node.text;
     shownChars = 0;
     typeTimer = 0;
